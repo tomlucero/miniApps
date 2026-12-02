@@ -21,7 +21,7 @@
         <a class="suite-back" href="../index.html">&larr; Return to Toolbox</a>
         <p class="suite-eyebrow">Fulfillment helper</p>
         <h1>Pickup Reminders</h1>
-        <p class="suite-lead">Turn a phone shelf scan into the Arc list, then sort every bag into restocks, reminders and waiting.</p>
+        <p class="suite-lead">Turn a phone shelf scan into the MBS Dashboard list, then sort every bag into restocks, reminders and waiting.</p>
       </div>
       <img class="suite-logo" src="../productListingHTMLBuilder/images/bookstoreLogo.png" alt="CSU Bookstore logo">
     </div>
@@ -45,10 +45,10 @@
               <button class="btn btn-primary" id="loadScan" type="button"><i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> Load latest scan</button>
               <div id="scanInfo" class="form-status mt-3" role="status"></div>
               <div id="csvWrap" class="mt-3" hidden>
-                <label class="form-label" for="csvLine">PL IDs for Arc</label>
+                <label class="form-label" for="csvLine">PL IDs for MBS Dashboard</label>
                 <textarea class="form-control font-monospace" id="csvLine" rows="3" readonly></textarea>
                 <div class="action-row mt-2">
-                  <button class="btn btn-primary" id="copyCsv" type="button"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy for Arc</button>
+                  <button class="btn btn-primary" id="copyCsv" type="button"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy for MBS Dashboard</button>
                   <span id="copyStatus" class="text-muted small" role="status"></span>
                 </div>
               </div>
@@ -63,14 +63,14 @@
               <div class="panel-title mb-3">
                 <div>
                   <p class="suite-eyebrow">Step 2</p>
-                  <h2 id="step2">Upload the Arc file</h2>
+                  <h2 id="step2">Upload the MBS Dashboard report</h2>
                 </div>
               </div>
-              <p class="text-muted small">The .xlsx Arc gives back. It stays on this computer; nothing in it is uploaded anywhere.</p>
+              <p class="text-muted small">The .xlsx MBS Dashboard gives back. It stays on this computer; nothing in it is uploaded anywhere.</p>
               <label class="drop-zone" id="drop">
                 <input type="file" id="arcFile" accept=".xlsx,.xls,.csv">
                 <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
-                <span id="dropText"><strong>Choose the Arc file</strong> or drop it here</span>
+                <span id="dropText"><strong>Choose the MBS Dashboard report</strong> or drop it here</span>
               </label>
               <div class="row g-2 align-items-end mt-2">
                 <div class="col-sm-6">

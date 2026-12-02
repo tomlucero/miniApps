@@ -145,7 +145,7 @@
   $('copyCsv').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText($('csvLine').value);
-      $('copyStatus').textContent = `Copied ${plural(scan.bags.length, 'PL ID')}. Paste into Arc.`;
+      $('copyStatus').textContent = `Copied ${plural(scan.bags.length, 'PL ID')}. Paste into MBS Dashboard.`;
     } catch (e) {
       $('csvLine').select();
       $('copyStatus').textContent = 'Selected. Press Ctrl+C to copy.';
@@ -177,7 +177,7 @@
         const have = new Set(Object.values(map));
         const missing = ['plId', 'packDate', 'first', 'last', 'order', 'email'].filter(f => !have.has(f));
         if (!have.has('plId') || !have.has('packDate')) {
-          throw new Error('could not find the "PL ID" and "Pack Date" columns. Is this the Arc file?');
+          throw new Error('could not find the "PL ID" and "Pack Date" columns. Is this the MBS Dashboard report?');
         }
 
         arcBags = new Map();
@@ -263,8 +263,8 @@
       const scanned = new Set(scan.bags.map(b => b.id));
       const notInArc = scan.bags.filter(b => !arcBags.has(b.id)).map(b => b.id);
       const notScanned = [...arcBags.keys()].filter(id => !scanned.has(id));
-      if (notInArc.length) warn.push(`Scanned but not in the Arc file (${notInArc.length}): ${notInArc.map(esc).join(', ')}. Was the Arc file made from an older scan, or are these already picked up in Arc?`);
-      if (notScanned.length) warn.push(`In the Arc file but not in the latest scan (${notScanned.length}): ${notScanned.map(esc).join(', ')}. The Arc file may be from an older scan.`);
+      if (notInArc.length) warn.push(`Scanned but not in the MBS Dashboard report (${notInArc.length}): ${notInArc.map(esc).join(', ')}. Was the MBS Dashboard report made from an older scan, or are these already picked up?`);
+      if (notScanned.length) warn.push(`In the MBS Dashboard report but not in the latest scan (${notScanned.length}): ${notScanned.map(esc).join(', ')}. The MBS Dashboard report may be from an older scan.`);
     }
     if (noDate.length) warn.push(`No readable pack date for: ${noDate.map(b => esc(b.id)).join(', ')}. Check these by hand.`);
     const mixed = [...arcBags.values()].filter(b => b.mixedDates).map(b => b.id);
@@ -350,7 +350,7 @@
       card.innerHTML = `
         <h3>${esc(fullName(b))}</h3>
         <p class="remind-meta">PL ID <strong>${esc(b.id)}</strong> · Order #${esc(b.order)} · Packed ${esc(toUs(b.pack))} (${b.days} days) · Restock ${esc(toUs(addDays(b.pack, b.restockDays)))}</p>
-        <div class="remind-email"><span>${esc(b.email || 'No email in Arc file')}</span>
+        <div class="remind-email"><span>${esc(b.email || 'No email in MBS Dashboard report')}</span>
           ${b.email ? `<button class="btn btn-outline-secondary btn-sm" data-copy type="button">${COPY_EMAIL_LABEL}</button>` : ''}</div>
         <ul class="remind-items">${b.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
         <div class="action-row mt-3">
