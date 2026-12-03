@@ -2,7 +2,7 @@
 
 A simple local web app for student employees who need to turn product listing notes into clean HTML for MBS/Insite product descriptions.
 
-**Current version:** 1.3.1
+**Current version:** 1.4.0
 
 ## Files
 
@@ -19,6 +19,7 @@ The generated HTML uses only these approved tags:
 - `p`
 - `h3`
 - `ul`
+- `ol`
 - `li`
 - `strong`
 - `em`
@@ -204,10 +205,11 @@ The editable description uses TinyMCE 8, loaded through jsDelivr. Its toolbar su
 
 - Undo and redo
 - Bold and italic text
+- Bulleted (`ul`) and numbered (`ol`) lists
 - Adding and removing links
 - Removing formatting
 
-Rich text output is sanitized before it reaches the generated HTML. Only paragraphs, bold, italic, line breaks, and safe links are retained. Inline styles, scripts, images, and other markup are removed.
+Rich text output is sanitized before it reaches the generated HTML. Only paragraphs, bold, italic, line breaks, bulleted and numbered lists, and safe links are retained. List items are only kept inside a list, and a list only holds list items. Inline styles, scripts, images, and other markup are removed.
 
 If TinyMCE cannot load, the original textarea remains available as a plain-text fallback.
 
