@@ -24,7 +24,7 @@ let descriptionEditor = null;
 const productNameLimit = 60;
 const seoTitleLimit = 60;
 const metaDescriptionLimit = 155;
-const appVersion = "1.3.1";
+const appVersion = "1.4.0";
 const metadataDirty = {
   seoTitle: false,
   metaDescription: false,
@@ -402,6 +402,17 @@ function sanitizeRichDescription(html) {
 
   function appendCleanNode(node, parent) {
     if (node.nodeType === Node.TEXT_NODE) {
+      const parentTag = parent.tagName ? parent.tagName.toLowerCase() : "";
+
+      if (parentTag === "ul" || parentTag === "ol") {
+        if (node.textContent.trim()) {
+          const item = document.createElement("li");
+          item.textContent = node.textContent.trim();
+          parent.appendChild(item);
+        }
+        return;
+      }
+
       parent.appendChild(document.createTextNode(node.textContent));
       return;
     }
@@ -411,7 +422,25 @@ function sanitizeRichDescription(html) {
     }
 
     const tagName = node.tagName.toLowerCase();
-    const allowedTags = ["p", "strong", "em", "br", "a"];
+    const allowedTags = ["p", "strong", "em", "br", "a", "ul", "ol", "li"];
+    const parentTag = parent.tagName ? parent.tagName.toLowerCase() : "";
+    const parentIsList = parentTag === "ul" || parentTag === "ol";
+
+    // A list item only belongs directly inside a list; anywhere else keep just its contents.
+    if (tagName === "li" && !parentIsList) {
+      node.childNodes.forEach((child) => appendCleanNode(child, parent));
+      return;
+    }
+
+    // A list may only hold list items, so anything else placed in a list becomes its own item.
+    if (parentIsList && tagName !== "li") {
+      const wrapper = document.createElement("li");
+      appendCleanNode(node, wrapper);
+      if (wrapper.childNodes.length) {
+        parent.appendChild(wrapper);
+      }
+      return;
+    }
 
     if (!allowedTags.includes(tagName)) {
       node.childNodes.forEach((child) => appendCleanNode(child, parent));
@@ -444,9 +473,13 @@ function sanitizeRichDescription(html) {
 
 function buildRichDescription(data) {
   const rawTemplate = data.descriptionTemplate || getToneTemplateText();
-  let sanitizedTemplate = sanitizeRichDescription(rawTemplate).replace(/\{additional\}/g, "");
+  let sanitizedTemplate = sanitizeRichDescription(rawTemplate)
+    .replace(/\{additional\}/g, "")
+    // Put each list item on its own line so description lists read like the Product Features list.
+    .replace(/<li>/g, "\n  <li>")
+    .replace(/<\/(ul|ol)>/g, "\n</$1>");
 
-  if (!/<p\b/i.test(sanitizedTemplate)) {
+  if (!/<(p|ul|ol)\b/i.test(sanitizedTemplate)) {
     sanitizedTemplate = `<p>${sanitizedTemplate}</p>`;
   }
   const replacements = {
@@ -1021,6 +1054,10 @@ function validateApprovedOutput(html, customHtml = "") {
       return isClosingTag || attributes === "" || attributes === `class="prodFeatList"`;
     }
 
+    if (tagName === "ol") {
+      return isClosingTag || attributes === "";
+    }
+
     if (isClosingTag && (tagName === "span" || tagName === "div" || tagName === "iframe")) {
       return true;
     }
@@ -1146,14 +1183,14 @@ function initializeDescriptionEditor() {
     selector: "#descriptionTemplate",
     license_key: "gpl",
     menubar: false,
-    plugins: "autolink link",
-    toolbar: "undo redo | bold italic | link unlink | removeformat",
+    plugins: "autolink link lists",
+    toolbar: "undo redo | bold italic | bullist numlist | link unlink | removeformat",
     statusbar: false,
     branding: false,
     promotion: false,
     height: 220,
     convert_urls: false,
-    valid_elements: "p,strong,em,br,a[href|target|rel]",
+    valid_elements: "p,strong,em,br,ul,ol,li,a[href|target|rel]",
     setup(editor) {
       editor.on("init", () => {
         descriptionEditor = editor;

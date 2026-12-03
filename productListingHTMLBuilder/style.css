@@ -391,9 +391,15 @@ textarea {
   font-size: 1.05rem;
 }
 
-.preview-pane ul {
+.preview-pane ul,
+.preview-pane ol {
   margin-bottom: 0;
   padding-left: 1.25rem;
+}
+
+.preview-pane .bk-product-copy > ul,
+.preview-pane .bk-product-copy > ol {
+  margin: 0 0 14px;
 }
 
 .preview-pane .bk-product-video {
