@@ -11,3 +11,7 @@ body { background:var(--paper); color:#17211a; }
 .code-output { min-height:30rem; font: .82rem/1.5 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; }
 .placeholder-badge { background:#e8f0ea; color:var(--csu-green-dark); border:1px solid #c9d8cd; }
 @media (min-width:1200px) { .sticky-tools { position:sticky; top:1.25rem; } }
+.new-template-panel { background:#f3f8f4; border:1px solid #c9d8cd; border-radius:.75rem; }
+.field-options { display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:.35rem 1rem; }
+.field-options .form-check-label { font-size:.9rem; }
+.field-options .form-text { margin-top:0; font-size:.78rem; }
