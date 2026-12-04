@@ -1,0 +1,82 @@
+/* Pickup Counter - shared settings for log.html (the counter tally page) and index.html (the dashboard). */
+
+// ---- EDIT THESE TWO LINES --------------------------------------------------------
+// The Apps Script web app URL (ends in /exec). The PIN does NOT go here: it lives only in the Apps Script.
+const PC_ENDPOINT = '';
+// Optional: the Google Sheet's address, so the dashboard shows an "Open sheet" button. Leave '' to hide it.
+const PC_SHEET_URL = '';
+// ---------------------------------------------------------------------------------
+
+// What the buttons count. Keep the keys in sync with ITEMS in Code.gs.
+// Changing a label is safe any time. Changing a key starts a new column in the sheet.
+// total: true adds a "Total" tile for that group on the dashboard. note: a hint shown under the buttons.
+// askNote: true asks for an optional short note after the tap (used by "Other").
+const PC_GROUPS = [
+  { title: 'In-store pickups', icon: 'fa-store', total: true,
+    note: 'Customer picking up 2 orders? Tap 2 first, then the order type.', items: [
+    { key: 'insite',  label: 'Insite order',     long: 'Pickup · Insite order',     icon: 'fa-globe' },
+    { key: 'special', label: 'Special order',    long: 'Pickup · Special order',    icon: 'fa-star' },
+    { key: 'dept',    label: 'Department order', long: 'Pickup · Department order', icon: 'fa-building-columns' }
+  ]},
+  { title: 'Other at the counter', icon: 'fa-comments', total: true, items: [
+    { key: 'question',  label: 'Question',              long: 'Question',              icon: 'fa-circle-question' },
+    { key: 'ramtech',   label: 'RamTech',               long: 'RamTech',               icon: 'fa-laptop' },
+    { key: 'not_ready', label: 'Not ready / not found', long: 'Not ready / not found', icon: 'fa-triangle-exclamation' },
+    { key: 'other',     label: 'Other',                 long: 'Other',                 icon: 'fa-ellipsis', askNote: true }
+  ]}
+];
+
+/* ---------- helpers shared by both pages ---------- */
+const PC_PIN_KEY = 'pickupCounter.pin';
+
+function pcItem(key) { for (const g of PC_GROUPS) for (const i of g.items) if (i.key === key) return i; return null; }
+function pcLabel(key) { const i = pcItem(key); return i ? i.long : key; }
+function pcConfigured() { return /^https:\/\/script\.google\.com\/.+\/exec$/.test(PC_ENDPOINT); }
+function pcGetPin() { try { return localStorage.getItem(PC_PIN_KEY) || ''; } catch (e) { return ''; } }
+function pcSetPin(p) { try { p ? localStorage.setItem(PC_PIN_KEY, p) : localStorage.removeItem(PC_PIN_KEY); } catch (e) {} }
+
+/** POST to the Apps Script. Resolves to the JSON reply; rejects on network trouble. */
+async function pcPost(body, opts) {
+  const res = await fetch(PC_ENDPOINT, Object.assign({
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // text/plain avoids a CORS preflight
+    body: JSON.stringify(Object.assign({ pin: pcGetPin() }, body))
+  }, opts || {}));
+  return res.json();
+}
+
+/**
+ * Shows the PIN screen (an element with id="pinGate" containing #pinForm, #pinInput, #pinMsg)
+ * until the server accepts a PIN, then calls onReady(). Remembers the PIN on this device.
+ */
+function pcPinGate(onReady) {
+  const gate = document.getElementById('pinGate');
+  const form = document.getElementById('pinForm');
+  const input = document.getElementById('pinInput');
+  const msg = document.getElementById('pinMsg');
+  const show = (text) => { gate.hidden = false; msg.textContent = text || ''; setTimeout(() => input.focus(), 50); };
+  const hide = () => { gate.hidden = true; onReady(); };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pin = input.value.trim();
+    if (!pin) return;
+    msg.textContent = 'Checking…';
+    pcSetPin(pin);
+    try {
+      const d = await pcPost({ action: 'check' });
+      if (d.ok) { input.value = ''; hide(); return; }
+      pcSetPin('');
+      msg.textContent = d.error === 'locked' ? 'Too many wrong tries. Wait 10 minutes and try again.'
+                      : d.error === 'bad pin' ? 'That PIN is not right.'
+                      : 'The server said: ' + d.error;
+    } catch (err) {
+      pcSetPin('');
+      msg.textContent = 'Could not reach the server. Check the connection and try again.';
+    }
+  });
+
+  if (!pcConfigured()) { show('This tool has not been set up yet (no endpoint in config.js).'); form.querySelector('button').disabled = true; return { show }; }
+  if (pcGetPin()) hide(); else show();
+  return { show: (t) => { pcSetPin(''); show(t); } };
+}
