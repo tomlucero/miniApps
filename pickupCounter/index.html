@@ -97,6 +97,8 @@
         <button class="btn btn-sm btn-outline-secondary" id="todayBtn" type="button">Today</button>
         <button class="btn btn-sm btn-primary" id="refreshBtn" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
         <a class="btn btn-sm btn-outline-secondary" href="log.html"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> Tally page</a>
+        <a class="btn btn-sm btn-outline-secondary" href="print.html"><i class="fa-solid fa-print" aria-hidden="true"></i> Paper sheet</a>
+        <a class="btn btn-sm btn-outline-secondary" href="enter.html"><i class="fa-solid fa-keyboard" aria-hidden="true"></i> Enter paper sheet</a>
         <a class="btn btn-sm btn-outline-secondary" id="sheetLink" target="_blank" rel="noopener" hidden><i class="fa-solid fa-table" aria-hidden="true"></i> Open sheet</a>
         <span class="updated" id="updated" role="status"></span>
       </div>
@@ -149,7 +151,7 @@
     </form>
   </div>
 
-  <script src="config.js?v=20261204-4"></script>
+  <script src="config.js?v=20261204-5"></script>
   <script>
   const $ = id => document.getElementById(id);
   const AUTO_REFRESH_MS = 2 * 60 * 1000;     // only while showing today

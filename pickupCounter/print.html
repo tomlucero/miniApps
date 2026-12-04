@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pickup Counter | Paper tally sheet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://kit.fontawesome.com/b65fbcdd34.js" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="../shared-theme.css?v=20260621-1">
+  <style>
+    @page { size: letter landscape; margin: .4in; }
+    .controls { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+    .controls .form-select { width:auto; }
+    .paper-wrap { background:#fff; border:1px solid var(--suite-line); border-radius:var(--suite-radius); box-shadow:var(--suite-shadow);
+                  padding:.4in; margin-top:18px; overflow-x:auto; }
+
+    /* the sheet itself: plain black on white so it photocopies well */
+    .sheet { color:#000; font-family:"Poppins", Arial, sans-serif; width:10.2in; margin:0 auto; }
+    .sheet .top { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; margin-bottom:6px; }
+    .sheet h1 { font-size:20pt; font-weight:800; margin:0; line-height:1; }
+    .sheet .fill { font-size:11pt; white-space:nowrap; }
+    .sheet .fill span { display:inline-block; border-bottom:1.5px solid #000; width:2.1in; margin-left:4px; }
+    .sheet .fill span.short { width:.9in; }
+    .sheet .how { font-size:8.5pt; margin:0 0 6px; }
+    .sheet table { width:100%; border-collapse:collapse; table-layout:fixed; }
+    .sheet th, .sheet td { border:1px solid #000; }
+    .sheet thead th { font-size:8.5pt; font-weight:700; text-align:center; vertical-align:bottom; padding:3px 2px; line-height:1.15; }
+    .sheet thead tr.grp th { font-size:9pt; text-transform:uppercase; letter-spacing:.06em; background:#e6e6e6; }
+    .sheet th.time { width:.95in; }
+    .sheet th.notes { width:2.2in; }
+    .sheet tbody th { font-size:9.5pt; font-weight:600; text-align:left; padding:0 6px; white-space:nowrap; }
+    .sheet tbody td { height:var(--row, .5in); }
+    .sheet .split { border-left:3px solid #000 !important; }
+    .sheet tr.total th, .sheet tr.total td { border-top:3px solid #000; background:#f2f2f2; }
+    .sheet .foot { display:flex; justify-content:space-between; font-size:8pt; margin-top:5px; }
+
+    @media print {
+      body { background:#fff !important; }
+      .no-print, .suite-hero { display:none !important; }
+      .workspace-band, .container { padding:0 !important; margin:0 !important; max-width:none !important; background:#fff !important; }
+      .paper-wrap { border:0; box-shadow:none; padding:0; margin:0; overflow:visible; }
+      .sheet thead tr.grp th, .sheet tr.total th, .sheet tr.total td { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    }
+  </style>
+</head>
+<body>
+  <header class="suite-hero no-print">
+    <div class="suite-hero-image" role="img" aria-label="Colorado State University Lory Student Center"></div>
+    <div class="suite-hero-inner">
+      <div>
+        <a class="suite-back" href="index.html">&larr; Pickup Counter dashboard</a>
+        <p class="suite-eyebrow">Paper backup</p>
+        <h1>Paper tally sheet</h1>
+        <p class="suite-lead">For when someone at the counter can't use <a href="log.html">the tally page</a>. Print a few, keep them at the counter, and type them in later on <a href="enter.html">Enter a paper sheet</a>.</p>
+      </div>
+      <img class="suite-logo" src="../productListingHTMLBuilder/images/bookstoreLogo.png" alt="CSU Bookstore logo">
+    </div>
+  </header>
+
+  <main class="workspace-band">
+    <div class="container pb-5">
+      <div class="controls no-print">
+        <div><label for="first" class="form-label fw-semibold mb-1">First row</label><select id="first" class="form-select form-select-sm"></select></div>
+        <div><label for="last" class="form-label fw-semibold mb-1">Last row</label><select id="last" class="form-select form-select-sm"></select></div>
+        <button class="btn btn-primary btn-sm" id="printBtn" type="button"><i class="fa-solid fa-print" aria-hidden="true"></i> Print</button>
+        <a class="btn btn-outline-secondary btn-sm" href="enter.html"><i class="fa-solid fa-keyboard" aria-hidden="true"></i> Enter a paper sheet</a>
+        <span class="text-muted small">Prints landscape on one page. The columns always match the tally page's buttons.</span>
+      </div>
+
+      <div class="paper-wrap">
+        <div class="sheet" id="sheet"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="config.js?v=20261204-5"></script>
+  <script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let hours = pcPaperHours();
+
+  for (let h = 0; h < 24; h++) {
+    $('first').add(new Option(pcHourLabel(h), h));
+    $('last').add(new Option(pcHourLabel(h), h));
+  }
+  function syncSelects() { $('first').value = hours.first; $('last').value = hours.last; }
+  function onHours() {
+    let f = Number($('first').value), l = Number($('last').value);
+    if (f > l) { if (this === $('first')) l = f; else f = l; }
+    hours = { first: f, last: l };
+    pcSetPaperHours(hours); syncSelects(); build();
+  }
+  $('first').addEventListener('change', onHours);
+  $('last').addEventListener('change', onHours);
+  $('printBtn').addEventListener('click', () => window.print());
+
+  function build() {
+    const items = PC_GROUPS.flatMap((g, gi) => g.items.map((i, ii) => ({ i, split: gi > 0 && ii === 0 })));
+    const rows = hours.last - hours.first + 1;
+    const rowIn = Math.min(.75, 5.6 / (rows + 1));        // fit everything on one landscape page
+    let h = '<div class="top"><h1>Pickup Counter tally sheet</h1>' +
+            '<div class="fill">Date <span></span></div><div class="fill">Typed in by (initials) <span class="short"></span></div></div>' +
+            '<p class="how">One mark (|) per customer helped, in the row for the hour it happened. Customer picking up 2 orders: 2 marks under the order type. ' +
+            'Other: a few words in the notes column, no names or order numbers. When the day is done, type it in at Pickup Counter &rarr; Enter a paper sheet, then initial the top.</p>';
+    h += '<table style="--row:' + rowIn.toFixed(2) + 'in"><thead><tr class="grp"><th class="time" rowspan="2">Time</th>';
+    PC_GROUPS.forEach((g, gi) => { h += '<th colspan="' + g.items.length + '"' + (gi ? ' class="split"' : '') + '>' + esc(g.title) + '</th>'; });
+    h += '<th class="notes split" rowspan="2">Other notes</th></tr><tr>';
+    items.forEach(x => { h += '<th' + (x.split ? ' class="split"' : '') + '>' + esc(x.i.label) + '</th>'; });
+    h += '</tr></thead><tbody>';
+    const blank = items.map(x => '<td' + (x.split ? ' class="split"' : '') + '></td>').join('') + '<td class="split"></td>';
+    for (let hr = hours.first; hr <= hours.last; hr++) h += '<tr><th>' + pcHourRange(hr) + '</th>' + blank + '</tr>';
+    h += '<tr class="total"><th>Total</th>' + blank + '</tr></tbody></table>';
+    h += '<div class="foot"><span>Before ' + pcHourLabel(hours.first) + ' or after ' + pcHourLabel((hours.last + 1) % 24) +
+         '? Write it in the nearest row.</span><span>CSU Bookstore · Pickup Counter</span></div>';
+    $('sheet').innerHTML = h;
+  }
+  syncSelects(); build();
+  </script>
+</body>
+</html>

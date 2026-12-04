@@ -82,3 +82,24 @@ function pcPinGate(onReady) {
   if (pcGetPin()) hide(); else show();
   return { show: (t) => { pcSetPin(''); show(t); } };
 }
+
+/* ---------- paper tally sheet (print.html and enter.html) ---------- */
+// Rows on the paper sheet: one per hour, from PC_PAPER_HOURS.first up to and including .last (24-hour clock).
+// Either page can change them; the choice is remembered on that device.
+const PC_PAPER_HOURS_DEFAULT = { first: 8, last: 17 };   // 8:00 am row through the 5:00 pm row
+const PC_PAPER_KEY = 'pickupCounter.paperHours';
+function pcPaperHours() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PC_PAPER_KEY));
+    if (v && v.first >= 0 && v.last <= 23 && v.first <= v.last) return v;
+  } catch (e) {}
+  return Object.assign({}, PC_PAPER_HOURS_DEFAULT);
+}
+function pcSetPaperHours(v) { try { localStorage.setItem(PC_PAPER_KEY, JSON.stringify(v)); } catch (e) {} }
+/** 13 -> "1:00 pm" */
+function pcHourLabel(h) { return (h % 12 || 12) + ':00 ' + (h < 12 ? 'am' : 'pm'); }
+/** 13 -> "1–2 pm", 11 -> "11 am–12 pm" */
+function pcHourRange(h) {
+  const a = h % 12 || 12, b = (h + 1) % 12 || 12, pa = h < 12 ? 'am' : 'pm', pb = (h + 1) % 24 < 12 ? 'am' : 'pm';
+  return pa === pb ? a + '–' + b + ' ' + pb : a + ' ' + pa + '–' + b + ' ' + pb;
+}

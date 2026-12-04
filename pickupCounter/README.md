@@ -16,7 +16,7 @@ and add a button if something keeps coming up.
 | Piece | Where |
 |---|---|
 | The data | Google Sheet **Pickup Counter** on `csubookstore.online.supplies@gmail.com` |
-| Tally page `log.html` (counter) and dashboard `index.html` (PC) | `pickupCounter/` in this repo |
+| Tally page `log.html` (counter), dashboard `index.html` (PC), paper sheet `print.html` and `enter.html` | `pickupCounter/` in this repo |
 | Settings shared by both pages (endpoint URL, button list) | `pickupCounter/config.js` |
 | The brains (saving taps, undo, totals, PIN check) | Apps Script, opened from the sheet: Extensions > Apps Script (`Code.gs` here is the copy) |
 
@@ -46,6 +46,15 @@ Tip: on the counter tablet or phone, open the tally page and use "Add to Home sc
 - **By hour** for the day shown, and **When the counter is busy**: the week as day × hour, darker = busier.
 - **"Other" notes** typed on the day shown.
 - Refreshes itself every 2 minutes while it shows today. Pick a date to see that day and its week.
+
+**Paper backup** (for someone who can't use the tally page: no device, no PIN, or it's down)
+1. Print blank sheets from **Paper sheet** on the dashboard (`print.html`). Pick the first and last hour rows first; it prints landscape on one page.
+2. At the counter: one tally mark per customer, in the row for the hour it happened. Other gets a few words in the notes column.
+3. Later, on a computer: dashboard > **Enter paper sheet** (`enter.html`). Pick the date on the sheet, type the count from each box, and Save.
+   Each count lands on that date and hour (the middle of the hour), so the dashboard and busy map stay right. In the Log the device column says `paper-…`.
+4. Initial the top of the paper sheet so it isn't typed in twice. Typed one in wrong? **Remove** it under "Sheets entered on this computer" and enter it again.
+
+Sheets up to 14 days old can be entered (`PAPER_DAYS` in `Code.gs`).
 
 ---
 
