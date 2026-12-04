@@ -52,9 +52,9 @@ window.CUSTOMER_EMAIL_BUILDER_CONFIG = {
     },
     "shippingDelay": {
       "label": "Shipping delay",
-      "subject": "Shipping update for your CSU Bookstore order #{orderNumber}",
+      "subject": "Shipping Update for CSU Bookstore Order #{orderNumber}",
       "body": "Your order is taking longer to ship than expected. We are working to send it as soon as possible and will email tracking information when it leaves the store. We apologize for the delay.",
-      "note": "Emailed customer regarding shipping delay",
+      "note": "Emailed customer regarding shipping delay - \n{employee}",
       "fields": {}
     },
     "pickupReminder": {
