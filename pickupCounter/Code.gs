@@ -15,6 +15,8 @@
  *   - The counter page saves taps on the device first and sends them in small batches, so a slow
  *     connection never slows anyone down. Each tap has an id, so a retry can't double count.
  *   - "Undo last entry" deletes that one row.
+ *   - Paper tally sheets (print.html) are typed in later on enter.html. Those rows keep the date
+ *     and hour written on the sheet and say "paper" in the device column.
  *   - Totals tabs are formulas over Log. Weeks start on Monday.
  *   - Counts only. No names, order numbers or customer details are stored. The optional
  *     note on "Other" is short free text; the page asks staff not to put names in it.
@@ -29,6 +31,7 @@ const MAX_QTY = 50;             // one entry can't be more than this
 const MAX_OPS = 200;            // per request
 const MAX_NOTE = 80;            // characters kept from an "Other" note
 const BAD_PIN_LIMIT = 15;       // wrong PINs allowed per 10 minutes before everything locks briefly
+const PAPER_DAYS = 14;          // a paper tally sheet can be entered up to this many days later
 const HEADER = ['timestamp', 'date', 'week_of', 'hour', 'item', 'qty', 'key', 'entry_id', 'device', 'note'];
 const COL_ID = 8;               // entry_id column (1-based)
 
@@ -118,7 +121,8 @@ function doGet() {
 /**
  * POST bodies (sent as text/plain JSON), all need { pin }:
  *   { action: 'check' }                                          is the PIN right?
- *   { action: 'log', device, ops: [ {op:'add', id, key, qty, at, note?} | {op:'undo', id} ] }
+ *   { action: 'log', device, source?, ops: [ {op:'add', id, key, qty, at, note?} | {op:'undo', id} ] }
+ *     source: 'paper' marks entries typed in from a paper sheet (older times allowed, see PAPER_DAYS)
  *   { action: 'summary', date: 'yyyy-mm-dd' }                    totals for that day and its week
  */
 function doPost(e) {
@@ -160,7 +164,8 @@ function cleanNote_(s) {
 
 function log_(body) {
   const ops = Array.isArray(body.ops) ? body.ops.slice(0, MAX_OPS) : [];
-  const device = String(body.device || '').slice(0, 20);
+  const paper = body.source === 'paper';
+  const device = ((paper ? 'paper-' : '') + String(body.device || '')).slice(0, 20);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Log');
 
   // Recent ids, so a resent batch doesn't double count.
@@ -188,8 +193,13 @@ function log_(body) {
     const qty = Math.floor(Number(o.qty));
     if (!label || !(qty >= 1 && qty <= MAX_QTY)) { rejected.push(id); return; }
     let at = new Date(o.at);
-    // Trust the device's tap time unless it is in the future or more than 2 days old.
-    if (isNaN(at.getTime()) || at > now || now - at > 2 * 864e5) at = now;
+    if (paper) {
+      // A paper sheet must keep the time written on it: reject it rather than move it to today.
+      if (isNaN(at.getTime()) || at - now > 5 * 6e4 || now - at > PAPER_DAYS * 864e5) { rejected.push(id); return; }
+      if (at > now) at = now;
+    } else if (isNaN(at.getTime()) || at > now || now - at > 2 * 864e5) {
+      at = now;   // trust the device's tap time unless it is in the future or more than 2 days old
+    }
     const note = NOTE_KEYS[key] ? cleanNote_(o.note) : '';
     rows.push([at, ymd_(at), ymd_(mondayOf_(at)), Number(Utilities.formatDate(at, TZ, 'H')), label, qty, key, id, device, note]);
     seen[id] = true;
@@ -233,7 +243,12 @@ function summary_(dateStr) {
     let passed = false;
     for (let i = vals.length - 1; i >= 0; i--) {
       const d = String(vals[i][1]);
-      if (d < monday) { passed = true; continue; }          // keep scanning this block: late batches can be out of order
+      if (d < monday) {
+        // keep scanning this block: late batches can be out of order. Paper rows are added long
+        // after their date, so they don't mean we've reached the start of the week.
+        if (String(vals[i][8]).indexOf('paper') !== 0) passed = true;
+        continue;
+      }
       if (d > day) continue;
       const key = String(vals[i][6]);
       const qty = Number(vals[i][5]) || 0;

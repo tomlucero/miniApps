@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pickup Counter | Enter a paper sheet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://kit.fontawesome.com/b65fbcdd34.js" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="../shared-theme.css?v=20260621-1">
+  <style>
+    .controls { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+    .controls .form-select, .controls .form-control { width:auto; }
+    .table-card { background:var(--suite-paper); border:1px solid var(--suite-line); border-radius:var(--suite-radius);
+                  box-shadow:var(--suite-shadow); overflow-x:auto; margin-top:18px; }
+    .grid { margin:0; font-variant-numeric:tabular-nums; }
+    .grid th, .grid td { padding:.35rem .4rem; vertical-align:middle; }
+    .grid thead th { font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:var(--suite-muted); font-weight:700;
+                     text-align:center; line-height:1.2; }
+    .grid thead tr.grp th { background:var(--suite-soft); }
+    .grid tbody th { white-space:nowrap; font-weight:600; font-size:.9rem; }
+    .grid .split { border-left:2px solid var(--suite-line); }
+    .grid input.n { width:4.2rem; text-align:center; margin:0 auto; padding:.3rem .2rem; }
+    .grid input.n:not(:placeholder-shown) { border-color:var(--suite-accent); background:var(--suite-soft); font-weight:700; }
+    .grid input.note { min-width:12rem; }
+    .grid td.tot, .grid th.tot { text-align:center; font-weight:700; }
+    .grid tr.total td, .grid tr.total th { border-top:2px solid var(--suite-line); font-weight:750; text-align:center; }
+    .grid tr.total th { text-align:left; }
+    .grid tr.future th, .grid tr.future td { opacity:.4; }
+    .savebar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:14px; }
+    .savebar .sum { font-weight:600; }
+    #msg:empty { display:none; }
+    .saved li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:.5rem 1rem; border-top:1px solid var(--suite-line); }
+    .saved li:first-child { border-top:0; }
+
+    #pinGate { position:fixed; inset:0; background:var(--suite-wash); z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
+    #pinGate[hidden] { display:none; }
+    #pinGate form { width:100%; max-width:360px; padding:24px; text-align:center; background:var(--suite-paper);
+                    border:1px solid var(--suite-line); border-radius:var(--suite-radius); box-shadow:var(--suite-shadow); }
+    #pinInput { font-size:1.6rem; letter-spacing:.3em; text-align:center; margin:12px 0; }
+    #pinMsg { min-height:22px; margin-top:10px; color:var(--suite-danger); font-size:.9rem; }
+  </style>
+</head>
+<body>
+  <header class="suite-hero">
+    <div class="suite-hero-image" role="img" aria-label="Colorado State University Lory Student Center"></div>
+    <div class="suite-hero-inner">
+      <div>
+        <a class="suite-back" href="index.html">&larr; Pickup Counter dashboard</a>
+        <p class="suite-eyebrow">Paper backup</p>
+        <h1>Enter a paper sheet</h1>
+        <p class="suite-lead">Type in a filled-in <a href="print.html">paper tally sheet</a>. Each count is saved under the date and hour on the sheet, so the dashboard and busy map stay right.</p>
+      </div>
+      <img class="suite-logo" src="../productListingHTMLBuilder/images/bookstoreLogo.png" alt="CSU Bookstore logo">
+    </div>
+  </header>
+
+  <main class="workspace-band">
+    <div class="container pb-5">
+      <div class="controls">
+        <div><label for="day" class="form-label fw-semibold mb-1">Date on the sheet</label><input type="date" id="day" class="form-control form-control-sm"></div>
+        <div><label for="first" class="form-label fw-semibold mb-1">First row</label><select id="first" class="form-select form-select-sm"></select></div>
+        <div><label for="last" class="form-label fw-semibold mb-1">Last row</label><select id="last" class="form-select form-select-sm"></select></div>
+        <a class="btn btn-outline-secondary btn-sm" href="print.html"><i class="fa-solid fa-print" aria-hidden="true"></i> Print blank sheets</a>
+      </div>
+      <p class="text-muted small mt-2 mb-0">Count the marks in each box and type the number. Leave empty boxes empty. Tab moves to the next box.
+        Sheets up to <span id="maxDays">14</span> days old can be entered.</p>
+
+      <div class="table-card"><table class="table table-sm grid" id="grid"></table></div>
+
+      <div class="alert mt-3" id="msg" role="alert"></div>
+      <div class="savebar">
+        <button class="btn btn-primary" id="saveBtn" type="button"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save sheet</button>
+        <button class="btn btn-outline-secondary" id="clearBtn" type="button">Clear</button>
+        <span class="sum" id="sum"></span>
+      </div>
+
+      <section class="mt-5" aria-labelledby="savedHeading">
+        <h2 class="h5 fw-bold" id="savedHeading">Sheets entered on this computer</h2>
+        <p class="text-muted small">Typed one in wrong? Remove it here, then enter it again.</p>
+        <div class="table-card mt-0"><ul class="list-unstyled saved mb-0" id="saved"></ul></div>
+      </section>
+
+      <p class="small mt-4"><a href="log.html">Tally page</a> · <a href="index.html">Dashboard</a> ·
+        <button class="btn btn-link btn-sm p-0 align-baseline" id="lockBtn" type="button">Change PIN on this computer</button></p>
+    </div>
+  </main>
+
+  <div id="pinGate" hidden>
+    <form id="pinForm" autocomplete="off">
+      <h2 class="h5 fw-bold"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pickup Counter</h2>
+      <label for="pinInput" class="text-muted">Enter the team PIN</label>
+      <input id="pinInput" class="form-control" type="password" inputmode="numeric" maxlength="12" autocomplete="off">
+      <button class="btn btn-primary w-100" type="submit">Unlock</button>
+      <div id="pinMsg" role="alert"></div>
+    </form>
+  </div>
+
+  <script src="config.js?v=20261204-5"></script>
+  <script>
+  const $ = id => document.getElementById(id);
+  const MAX_DAYS = 14;            // keep in step with PAPER_DAYS in Code.gs
+  const MAX_CELL = 500;           // a box can't hold more than this
+  const MAX_QTY = 50;             // the sheet takes at most this per entry, so bigger boxes are split
+  const SAVED_KEY = 'pickupCounter.paperSaved';
+  const DRAFT_KEY = 'pickupCounter.paperDraft';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const toYmd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const niceDate = s => parseYmd(s).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const ITEMS = PC_GROUPS.flatMap((g, gi) => g.items.map((i, ii) => ({ i, split: gi > 0 && ii === 0 })));
+  const NOTE_KEY = (ITEMS.find(x => x.i.askNote) || {}).i;
+  $('maxDays').textContent = MAX_DAYS;
+
+  let device = load('pickupCounter.device', null);
+  if (!device) { device = 'd' + uid().slice(-6); save('pickupCounter.device', device); }
+  let hours = pcPaperHours();
+  let draft = load(DRAFT_KEY, null);        // { day, cells: { 'h|key': n }, notes: { h: text } }
+  let busy = false;
+
+  /* ---------- date and hour pickers ---------- */
+  const today = () => toYmd(new Date());
+  const minDay = () => { const d = new Date(); d.setDate(d.getDate() - MAX_DAYS + 1); return toYmd(d); };
+  $('day').value = draft && draft.day && draft.day >= minDay() && draft.day <= today() ? draft.day : today();
+  for (let h = 0; h < 24; h++) { $('first').add(new Option(pcHourLabel(h), h)); $('last').add(new Option(pcHourLabel(h), h)); }
+  function syncPickers() { $('day').min = minDay(); $('day').max = today(); $('first').value = hours.first; $('last').value = hours.last; }
+  function onHours() {
+    const before = readGrid();
+    let f = Number($('first').value), l = Number($('last').value);
+    if (f > l) { if (this === $('first')) l = f; else f = l; }
+    hours = { first: f, last: l }; pcSetPaperHours(hours); syncPickers(); build(before);
+  }
+  $('first').addEventListener('change', onHours);
+  $('last').addEventListener('change', onHours);
+  $('day').addEventListener('change', () => { markFuture(); persist(); renderSaved(); });
+
+  /* ---------- the grid ---------- */
+  function build(fill) {
+    fill = fill || { cells: {}, notes: {} };
+    // keep counts typed for hours outside the new range visible: widen the range to include them
+    Object.keys(fill.cells).forEach(k => { const h = Number(k.split('|')[0]); if (h < hours.first) hours.first = h; if (h > hours.last) hours.last = h; });
+    Object.keys(fill.notes).forEach(k => { const h = Number(k); if (fill.notes[k] && h < hours.first) hours.first = h; if (fill.notes[k] && h > hours.last) hours.last = h; });
+    syncPickers();
+    let t = '<thead><tr class="grp"><th rowspan="2" class="text-start">Time</th>';
+    PC_GROUPS.forEach((g, gi) => { t += '<th colspan="' + g.items.length + '"' + (gi ? ' class="split"' : '') + '>' + esc(g.title) + '</th>'; });
+    t += '<th rowspan="2" class="split">Other notes</th><th rowspan="2" class="tot split">Total</th></tr><tr>';
+    ITEMS.forEach(x => { t += '<th' + (x.split ? ' class="split"' : '') + '>' + esc(x.i.label) + '</th>'; });
+    t += '</tr></thead><tbody>';
+    for (let h = hours.first; h <= hours.last; h++) {
+      t += '<tr data-h="' + h + '"><th>' + pcHourRange(h) + '</th>';
+      ITEMS.forEach(x => {
+        const v = fill.cells[h + '|' + x.i.key] || '';
+        t += '<td' + (x.split ? ' class="split"' : '') + '><input class="form-control form-control-sm n" type="number" inputmode="numeric" min="0" max="' + MAX_CELL +
+             '" placeholder=" " data-h="' + h + '" data-k="' + x.i.key + '" value="' + v + '" aria-label="' + esc(pcHourRange(h) + ', ' + x.i.long) + '"></td>';
+      });
+      t += '<td class="split"><input class="form-control form-control-sm note" type="text" maxlength="80" data-h="' + h + '" value="' + esc(fill.notes[h] || '') +
+           '" aria-label="' + esc(pcHourRange(h) + ', Other notes') + '"></td><td class="tot split" data-rt="' + h + '"></td></tr>';
+    }
+    t += '<tr class="total"><th>Total</th>' + ITEMS.map(x => '<td' + (x.split ? ' class="split"' : '') + ' data-ct="' + x.i.key + '"></td>').join('') +
+         '<td class="split"></td><td class="tot split" id="grand"></td></tr></tbody>';
+    $('grid').innerHTML = t;
+    markFuture(); totals();
+  }
+  function readGrid() {
+    const cells = {}, notes = {};
+    document.querySelectorAll('#grid input.n').forEach(inp => { const n = Math.floor(Number(inp.value)); if (inp.value !== '' && n > 0) cells[inp.dataset.h + '|' + inp.dataset.k] = n; });
+    document.querySelectorAll('#grid input.note').forEach(inp => { const t = inp.value.replace(/\s+/g, ' ').trim(); if (t) notes[inp.dataset.h] = t; });
+    return { cells, notes };
+  }
+  function totals() {
+    const { cells } = readGrid();
+    let grand = 0;
+    for (let h = hours.first; h <= hours.last; h++) {
+      const r = ITEMS.reduce((a, x) => a + (cells[h + '|' + x.i.key] || 0), 0);
+      grand += r;
+      const td = document.querySelector('[data-rt="' + h + '"]'); if (td) td.textContent = r || '';
+    }
+    ITEMS.forEach(x => {
+      let c = 0; for (let h = hours.first; h <= hours.last; h++) c += cells[h + '|' + x.i.key] || 0;
+      document.querySelector('[data-ct="' + x.i.key + '"]').textContent = c || '';
+    });
+    $('grand').textContent = grand || '';
+    $('sum').textContent = grand ? grand + ' to save for ' + niceDate($('day').value) : '';
+  }
+  function markFuture() {
+    const isToday = $('day').value === today(), now = new Date().getHours();
+    document.querySelectorAll('#grid tbody tr[data-h]').forEach(tr => tr.classList.toggle('future', isToday && Number(tr.dataset.h) > now));
+  }
+  function persist() { save(DRAFT_KEY, Object.assign({ day: $('day').value }, readGrid())); }
+  $('grid').addEventListener('input', () => { totals(); persist(); });
+  $('grid').addEventListener('keydown', e => {   // Enter moves down a row, like a spreadsheet
+    if (e.key !== 'Enter' || !e.target.matches('input')) return;
+    e.preventDefault();
+    const tr = e.target.closest('tr').nextElementSibling;
+    const sel = e.target.classList.contains('note') ? 'input.note' : 'input.n[data-k="' + e.target.dataset.k + '"]';
+    const next = tr && tr.querySelector(sel); if (next) next.focus();
+  });
+
+  function message(kind, text) { $('msg').className = 'alert mt-3 alert-' + kind; $('msg').textContent = text; }
+  function clearGrid() { build({ cells: {}, notes: {} }); persist(); $('msg').textContent = ''; }
+  $('clearBtn').addEventListener('click', () => { if (Object.keys(readGrid().cells).length && !confirm('Clear everything typed in?')) return; clearGrid(); });
+
+  /* ---------- save ---------- */
+  $('saveBtn').addEventListener('click', async () => {
+    if (busy) return;
+    const day = $('day').value;
+    if (!day || day < minDay() || day > today()) { message('warning', 'Pick the date written on the sheet (within the last ' + MAX_DAYS + ' days).'); return; }
+    const { cells, notes } = readGrid();
+    const bad = [...document.querySelectorAll('#grid input.n')].find(i => i.value !== '' && !(Number(i.value) >= 0 && Number(i.value) <= MAX_CELL && Number.isInteger(Number(i.value))));
+    if (bad) { bad.focus(); message('warning', 'Each box takes a whole number from 0 to ' + MAX_CELL + '.'); return; }
+    const keys = Object.keys(cells);
+    if (!keys.length) { message('warning', 'Nothing typed in yet.'); return; }
+    if (NOTE_KEY) {
+      const orphan = Object.keys(notes).find(h => !cells[h + '|' + NOTE_KEY.key]);
+      if (orphan) { message('warning', 'There is a note in the ' + pcHourRange(Number(orphan)) + ' row but no ' + NOTE_KEY.label + ' count. Add the count or clear the note.'); return; }
+    }
+    if (day === today()) {
+      const late = keys.find(k => Number(k.split('|')[0]) > new Date().getHours());
+      if (late) { message('warning', 'The ' + pcHourRange(Number(late.split('|')[0])) + ' row is later than right now. Check the date or the row.'); return; }
+    }
+    const total = keys.reduce((a, k) => a + cells[k], 0);
+    const savedList = load(SAVED_KEY, []);
+    const dupe = savedList.find(s => s.day === day);
+    if (!confirm((dupe ? 'A sheet for this date was already entered on this computer (' + dupe.n + ' counted). Only save this if it is a DIFFERENT sheet.\n\n' : '') +
+                 'Save ' + total + ' for ' + niceDate(day) + '?')) return;
+
+    const [y, m, d] = day.split('-').map(Number);
+    const ops = [];
+    keys.forEach(k => {
+      const [h, key] = k.split('|');
+      const at = new Date(y, m - 1, d, Number(h), 30).toISOString();   // middle of the hour, this computer's clock (Mountain Time)
+      let left = cells[k];
+      while (left > 0) {
+        const qty = Math.min(MAX_QTY, left); left -= qty;
+        const op = { op: 'add', id: 'p' + uid(), key, qty, at };
+        if (NOTE_KEY && key === NOTE_KEY.key && notes[h]) op.note = notes[h];
+        ops.push(op);
+      }
+    });
+
+    busy = true; $('saveBtn').disabled = true; message('info', 'Saving…');
+    try {
+      const r = await pcPost({ action: 'log', source: 'paper', device, ops });
+      if (r.ok) {
+        const rej = new Set(r.rejected || []);
+        const kept = ops.filter(o => !rej.has(o.id));
+        if (kept.length) {
+          savedList.unshift({ day, n: kept.reduce((a, o) => a + o.qty, 0), ids: kept.map(o => o.id), at: new Date().toISOString() });
+          save(SAVED_KEY, savedList.slice(0, 40));
+        }
+        if (rej.size) message('danger', rej.size + ' box(es) were not accepted (the date may be too old). The rest were saved.');
+        else { clearGrid(); message('success', 'Saved ' + total + ' for ' + niceDate(day) + '. Initial the top of the paper sheet so it is not entered twice.'); }
+        renderSaved();
+      } else if (r.error === 'bad pin' || r.error === 'locked') {
+        gate.show(r.error === 'locked' ? 'Too many wrong tries. Wait 10 minutes.' : 'The PIN changed. Enter the new one, then save again.');
+        message('warning', 'Not saved yet. Your numbers are still here.');
+      } else {
+        message('danger', 'The sheet returned an error: ' + r.error + '. Your numbers are still here.');
+      }
+    } catch (e) {
+      message('danger', 'Could not reach the sheet. Your numbers are still here (even if you close this page); try again when you are back online.');
+    } finally { busy = false; $('saveBtn').disabled = false; }
+  });
+
+  /* ---------- sheets entered on this computer ---------- */
+  function renderSaved() {
+    const list = load(SAVED_KEY, []).filter(s => s.day >= minDay());
+    save(SAVED_KEY, list);
+    $('saved').innerHTML = list.length ? list.map((s, i) =>
+      '<li><span><strong>' + esc(niceDate(s.day)) + '</strong> · ' + s.n + ' counted <span class="text-muted small">(entered ' +
+      new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ')</span></span>' +
+      '<button class="btn btn-sm btn-outline-danger" data-i="' + i + '" type="button">Remove</button></li>').join('')
+      : '<li class="text-muted">None in the last ' + MAX_DAYS + ' days.</li>';
+  }
+  $('saved').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-i]'); if (!b || busy) return;
+    const list = load(SAVED_KEY, []).filter(s => s.day >= minDay());
+    const s = list[Number(b.dataset.i)]; if (!s) return;
+    if (!confirm('Remove the ' + s.n + ' entered for ' + niceDate(s.day) + '? They come off the sheet and the dashboard.')) return;
+    busy = true; b.disabled = true;
+    try {
+      const r = await pcPost({ action: 'log', device, ops: s.ids.map(id => ({ op: 'undo', id })) });
+      if (r.ok) { save(SAVED_KEY, list.filter(x => x !== s)); renderSaved(); message('success', 'Removed. You can enter that sheet again now.'); }
+      else if (r.error === 'bad pin' || r.error === 'locked') gate.show('Enter the PIN, then try Remove again.');
+      else message('danger', 'The sheet returned an error: ' + r.error);
+    } catch (err) { message('danger', 'Could not reach the sheet. Try Remove again when you are back online.'); }
+    finally { busy = false; b.disabled = false; }
+  });
+
+  build(draft && draft.day === $('day').value ? draft : null);
+  renderSaved();
+  const gate = pcPinGate(() => {});
+  $('lockBtn').addEventListener('click', () => gate.show());
+  </script>
+</body>
+</html>
