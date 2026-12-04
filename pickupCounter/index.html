@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pickup Counter | CSU Bookstore</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://kit.fontawesome.com/b65fbcdd34.js" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="../shared-theme.css?v=20260621-1">
+  <style>
+    .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+    .toolbar input.form-control { width:170px !important; flex:0 0 auto; }
+    .toolbar .updated { color:var(--suite-muted); font-size:.9rem; margin-left:auto; }
+    .dash-section { margin-top:28px; }
+    .dash-section > h2 { font-size:1.25rem; font-weight:750; margin:0 0 4px; }
+    .dash-section > .sub { color:var(--suite-muted); margin:0 0 14px; font-size:.92rem; }
+    .tile-groups { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; }
+    .tile-group { background:var(--suite-paper); border:1px solid var(--suite-line); border-radius:var(--suite-radius);
+                  box-shadow:var(--suite-shadow); padding:16px 18px; }
+    .tile-group h3 { font-size:.8rem; text-transform:uppercase; letter-spacing:.07em; color:var(--suite-muted);
+                     font-weight:700; margin:0 0 10px; display:flex; gap:8px; align-items:center; }
+    .tiles { display:flex; flex-wrap:wrap; gap:10px 22px; }
+    .tile { min-width:84px; }
+    .tile .v { font-size:2.1rem; font-weight:800; line-height:1.05; font-variant-numeric:tabular-nums; color:var(--suite-ink); }
+    .tile .l { font-size:.85rem; color:var(--suite-muted); }
+    .tile.zero .v { color:var(--suite-line); }
+    .tile.total { padding-left:18px; border-left:1px solid var(--suite-line); }
+    .tile.total .l { font-weight:700; }
+    .table-card { background:var(--suite-paper); border:1px solid var(--suite-line); border-radius:var(--suite-radius);
+                  box-shadow:var(--suite-shadow); overflow-x:auto; }
+    .table-card table { margin:0; font-variant-numeric:tabular-nums; }
+    .table-card th, .table-card td { padding:.5rem .8rem; white-space:nowrap; }
+    .table-card thead th { font-size:.78rem; text-transform:uppercase; letter-spacing:.05em; color:var(--suite-muted); font-weight:700; }
+    .table-card td.num, .table-card th.num { text-align:right; }
+    .table-card tr.grp td { background:var(--suite-soft); font-weight:700; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--suite-muted); }
+    .table-card td.z { color:#b8c4d0; }
+    .table-card .future { color:#c3cdd8; }
+    .cap { font-size:.85rem; color:var(--suite-muted); margin:8px 2px 0; }
+
+    /* hours chart: one series, accent bars */
+    .hours { display:flex; align-items:flex-end; gap:4px; height:160px; padding:18px 4px 0; }
+    .hours .col { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; position:relative; }
+    .hours .bar { width:100%; max-width:34px; background:var(--suite-accent); border-radius:4px 4px 0 0; min-height:0; }
+    .hours .col:hover .bar { background:var(--suite-accent-dark); }
+    .hours .val { font-size:.75rem; color:var(--suite-muted); margin-bottom:3px; font-variant-numeric:tabular-nums; }
+    .hours .hr { font-size:.72rem; color:var(--suite-muted); margin-top:4px; border-top:1px solid var(--suite-line); width:100%; text-align:center; padding-top:3px; }
+    .chart-card { background:var(--suite-paper); border:1px solid var(--suite-line); border-radius:var(--suite-radius); box-shadow:var(--suite-shadow); padding:12px 16px 14px; }
+
+    /* week heatmap: day rows x hour columns, darker = busier */
+    .heat { border-collapse:separate; border-spacing:3px; width:100%; font-variant-numeric:tabular-nums; }
+    .heat th { font-size:.72rem; color:var(--suite-muted); font-weight:600; text-align:center; padding:2px; }
+    .heat th.day { text-align:left; padding-right:8px; white-space:nowrap; }
+    .heat td { height:34px; min-width:30px; text-align:center; font-size:.78rem; font-weight:600; border-radius:5px;
+               background:var(--suite-soft); color:var(--suite-ink); }
+    .heat td.e { color:transparent; }
+    .heat td.dark { color:#fff; }
+    .heat td.future { background:transparent; }
+    .legend { display:flex; align-items:center; gap:6px; font-size:.78rem; color:var(--suite-muted); margin-top:8px; }
+    .legend span.sw { width:22px; height:12px; border-radius:3px; display:inline-block; }
+
+    .notes { list-style:none; margin:0; padding:0; }
+    .notes li { padding:.55rem 1rem; border-top:1px solid var(--suite-line); display:flex; gap:14px; }
+    .notes li:first-child { border-top:0; }
+    .notes .t { color:var(--suite-muted); min-width:70px; font-variant-numeric:tabular-nums; }
+
+    #pinGate { position:fixed; inset:0; background:var(--suite-wash); z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
+    #pinGate[hidden] { display:none; }
+    #pinGate form { width:100%; max-width:360px; padding:24px; text-align:center; background:var(--suite-paper);
+                    border:1px solid var(--suite-line); border-radius:var(--suite-radius); box-shadow:var(--suite-shadow); }
+    #pinInput { font-size:1.6rem; letter-spacing:.3em; text-align:center; margin:12px 0; }
+    #pinMsg { min-height:22px; margin-top:10px; color:var(--suite-danger); font-size:.9rem; }
+    #loadMsg:empty { display:none; }
+  </style>
+</head>
+<body>
+  <header class="suite-hero">
+    <div class="suite-hero-image" role="img" aria-label="Colorado State University Lory Student Center"></div>
+    <div class="suite-hero-inner">
+      <div>
+        <a class="suite-back" href="../index.html">&larr; Return to Toolbox</a>
+        <p class="suite-eyebrow">Fulfillment metrics</p>
+        <h1>Pickup Counter</h1>
+        <p class="suite-lead">In-store pickups and counter visits by day and hour, tapped in at the counter from <a href="log.html">the tally page</a>.</p>
+      </div>
+      <img class="suite-logo" src="../productListingHTMLBuilder/images/bookstoreLogo.png" alt="CSU Bookstore logo">
+    </div>
+  </header>
+
+  <main class="workspace-band">
+    <div class="container pb-5">
+      <div class="toolbar">
+        <label for="dayPick" class="fw-semibold">Show</label>
+        <input type="date" id="dayPick" class="form-control form-control-sm">
+        <button class="btn btn-sm btn-outline-secondary" id="todayBtn" type="button">Today</button>
+        <button class="btn btn-sm btn-primary" id="refreshBtn" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
+        <a class="btn btn-sm btn-outline-secondary" href="log.html"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> Tally page</a>
+        <a class="btn btn-sm btn-outline-secondary" id="sheetLink" target="_blank" rel="noopener" hidden><i class="fa-solid fa-table" aria-hidden="true"></i> Open sheet</a>
+        <span class="updated" id="updated" role="status"></span>
+      </div>
+      <div class="alert alert-warning mt-3" id="loadMsg" role="alert"></div>
+
+      <section class="dash-section" aria-labelledby="dayHeading">
+        <h2 id="dayHeading">Today</h2>
+        <p class="sub" id="daySub"></p>
+        <div class="tile-groups" id="dayTiles"></div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="hoursHeading">
+        <h2 id="hoursHeading">By hour</h2>
+        <p class="sub" id="hoursSub">Everything logged on the day shown, by the hour it was tapped.</p>
+        <div class="chart-card"><div class="hours" id="hours" role="img"></div></div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="weekHeading">
+        <h2 id="weekHeading">Week to date</h2>
+        <p class="sub" id="weekSub"></p>
+        <div class="tile-groups" id="weekTiles"></div>
+        <div class="table-card mt-3"><table class="table table-sm" id="weekTable"></table></div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="heatHeading">
+        <h2 id="heatHeading">When the counter is busy</h2>
+        <p class="sub">Every tap this week by day and hour. Darker is busier. Use it to plan who covers the counter when.</p>
+        <div class="chart-card" style="overflow-x:auto"><table class="heat" id="heat"></table>
+          <div class="legend" aria-hidden="true">Fewer <span class="sw" style="background:var(--suite-soft)"></span>
+            <span class="sw" id="lg1"></span><span class="sw" id="lg2"></span><span class="sw" id="lg3"></span> More</div></div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="notesHeading">
+        <h2 id="notesHeading">"Other" notes</h2>
+        <p class="sub">What staff typed after tapping Other on the day shown. If one keeps coming up, it may deserve its own button.</p>
+        <div class="table-card"><ul class="notes" id="notes"></ul></div>
+      </section>
+
+      <p class="cap mt-4"><button class="btn btn-link btn-sm p-0" id="lockBtn" type="button">Change PIN on this computer</button></p>
+    </div>
+  </main>
+
+  <div id="pinGate" hidden>
+    <form id="pinForm" autocomplete="off">
+      <h2 class="h5 fw-bold"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pickup Counter</h2>
+      <label for="pinInput" class="text-muted">Enter the team PIN</label>
+      <input id="pinInput" class="form-control" type="password" inputmode="numeric" maxlength="12" autocomplete="off">
+      <button class="btn btn-primary w-100" type="submit">Unlock</button>
+      <div id="pinMsg" role="alert"></div>
+    </form>
+  </div>
+
+  <script src="config.js?v=20261204-3"></script>
+  <script>
+  const $ = id => document.getElementById(id);
+  const AUTO_REFRESH_MS = 2 * 60 * 1000;     // only while showing today
+  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const fmt = n => (n || 0).toLocaleString();
+  const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const toYmd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const niceDate = s => parseYmd(s).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const shortDate = s => parseYmd(s).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const sumKeys = (obj, keys) => keys.reduce((a, k) => a + (obj[k] || 0), 0);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const hLabel = h => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
+  const shade = f => 'color-mix(in srgb, var(--suite-accent) ' + Math.round(15 + f * 85) + '%, var(--suite-soft))';
+  ['lg1', 'lg2', 'lg3'].forEach((id, i) => { $(id).style.background = shade((i + 1) / 3); });
+
+  if (typeof PC_SHEET_URL === 'string' && /^https:\/\//.test(PC_SHEET_URL)) { $('sheetLink').href = PC_SHEET_URL; $('sheetLink').hidden = false; }
+
+  let data = null;
+  let timer = null;
+  let followToday = true;   // when true, always ask for 'today' so the page rolls over at midnight
+
+  /* ---------- tiles ---------- */
+  function tilesHtml(counts) {
+    return PC_GROUPS.map(g => {
+      const tiles = g.items.map(i => ({ label: i.label, v: counts[i.key] || 0 }));
+      if (g.total) tiles.push({ label: 'Total', v: tiles.reduce((a, t) => a + t.v, 0), total: true });
+      return '<div class="tile-group"><h3><i class="fa-solid ' + g.icon + '" aria-hidden="true"></i>' + esc(g.title) + '</h3><div class="tiles">' +
+        tiles.map(t => '<div class="tile' + (t.v ? '' : ' zero') + (t.total ? ' total' : '') + '"><div class="v">' + fmt(t.v) + '</div><div class="l">' + esc(t.label) + '</div></div>').join('') +
+        '</div></div>';
+    }).join('');
+  }
+
+  function weekDays(d) {
+    const mon = parseYmd(d.weekOf);
+    return DAYS.map((name, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i); return { name, ymd: toYmd(x) }; });
+  }
+
+  /* ---------- week table: one row per item, one column per day ---------- */
+  function weekTable(d) {
+    const days = weekDays(d);
+    const cell = (v, future) => future ? '<td class="num future">–</td>' : '<td class="num' + (v ? '' : ' z') + '">' + fmt(v) + '</td>';
+    let h = '<thead><tr><th>Item</th>' + days.map(x => '<th class="num">' + x.name + '<br><span class="fw-normal text-lowercase">' + shortDate(x.ymd) + '</span></th>').join('') +
+            '<th class="num">Week</th></tr></thead><tbody>';
+    const row = (label, keys, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(label) + '</td>' +
+      days.map(x => cell(sumKeys(d.byDay[x.ymd] || {}, keys), x.ymd > d.date)).join('') +
+      '<td class="num fw-bold">' + fmt(sumKeys(d.week, keys)) + '</td></tr>';
+    PC_GROUPS.forEach(g => {
+      h += '<tr class="grp"><td colspan="9">' + esc(g.title) + '</td></tr>';
+      g.items.forEach(i => { h += row(i.label, [i.key]); });
+      if (g.total) h += row('Total', g.items.map(i => i.key), 'fw-semibold');
+    });
+    return h + '</tbody>';
+  }
+
+  /* ---------- hour range shared by both charts: at least 8am-5pm ---------- */
+  function hourRange(objs) {
+    const hrs = [];
+    objs.forEach(o => Object.keys(o || {}).forEach(h => { if ((o[h] || 0) > 0) hrs.push(Number(h)); }));
+    return [Math.min(8, ...hrs), Math.max(17, ...hrs)];
+  }
+
+  function hoursChart(byHour) {
+    const [lo, hi] = hourRange([byHour]);
+    const max = Math.max(1, ...Object.values(byHour));
+    let html = '', desc = [];
+    for (let h = lo; h <= hi; h++) {
+      const v = byHour[h] || 0;
+      const range = hLabel(h) + '–' + hLabel((h + 1) % 24);
+      if (v) desc.push(range + ': ' + v);
+      html += '<div class="col" title="' + range + ': ' + fmt(v) + ' logged">' +
+              '<span class="val">' + (v ? fmt(v) : '') + '</span>' +
+              '<div class="bar" style="height:' + (v / max * 100) + '%"></div><span class="hr">' + hLabel(h) + '</span></div>';
+    }
+    $('hours').innerHTML = html;
+    $('hours').setAttribute('aria-label', 'Taps by hour. ' + (desc.join(', ') || 'Nothing logged.'));
+  }
+
+  function heatmap(d) {
+    const days = weekDays(d);
+    const bdh = d.byDayHour || {};
+    const [lo, hi] = hourRange(days.map(x => bdh[x.ymd]));
+    let max = 1;
+    days.forEach(x => Object.values(bdh[x.ymd] || {}).forEach(v => { if (v > max) max = v; }));
+    let h = '<thead><tr><th></th>';
+    for (let hr = lo; hr <= hi; hr++) h += '<th scope="col">' + hLabel(hr) + '</th>';
+    h += '</tr></thead><tbody>';
+    days.forEach(x => {
+      const row = bdh[x.ymd] || {};
+      const future = x.ymd > d.date;
+      h += '<tr><th scope="row" class="day">' + x.name + ' ' + shortDate(x.ymd) + '</th>';
+      for (let hr = lo; hr <= hi; hr++) {
+        const v = row[hr] || 0;
+        if (future) { h += '<td class="future"></td>'; continue; }
+        const f = v / max;
+        h += '<td' + (v ? ' style="background:' + shade(f) + '"' : ' class="e"') + (f > .55 ? ' class="dark"' : '') +
+             ' title="' + x.name + ' ' + hLabel(hr) + '–' + hLabel((hr + 1) % 24) + ': ' + fmt(v) + '">' + (v ? fmt(v) : '·') + '</td>';
+      }
+      h += '</tr>';
+    });
+    $('heat').innerHTML = h + '</tbody>';
+  }
+
+  function notesList(notes) {
+    $('notes').innerHTML = (notes || []).length
+      ? notes.map(n => '<li><span class="t">' + (n.at ? new Date(n.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') + '</span><span>' +
+          esc(n.note) + (n.qty > 1 ? ' <span class="text-muted">×' + n.qty + '</span>' : '') + '</span></li>').join('')
+      : '<li class="text-muted">No notes on this day.</li>';
+  }
+
+  function render() {
+    const d = data;
+    const isToday = d.date === d.today;
+    $('dayHeading').textContent = isToday ? 'Today' : niceDate(d.date);
+    $('daySub').textContent = (isToday ? niceDate(d.date) + '. ' : '') + 'Everything tapped at the counter on this day.';
+    $('dayTiles').innerHTML = tilesHtml(d.day);
+    hoursChart(d.byHour || {});
+    const last = DAYS[(parseYmd(d.date).getDay() + 6) % 7];
+    $('weekHeading').textContent = isToday ? 'Week to date' : 'Week of ' + shortDate(d.weekOf);
+    $('weekSub').textContent = 'Monday ' + shortDate(d.weekOf) + ' through ' + last + ' ' + shortDate(d.date) + '. Restarts every Monday.';
+    $('weekTiles').innerHTML = tilesHtml(d.week);
+    $('weekTable').innerHTML = weekTable(d);
+    heatmap(d);
+    notesList(d.notes);
+    $('updated').textContent = 'Updated ' + new Date(d.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
+                               (isToday ? ' · refreshes every 2 min' : '');
+  }
+
+  async function refresh() {
+    clearTimeout(timer);
+    $('refreshBtn').disabled = true;
+    try {
+      const d = await pcPost({ action: 'summary', date: followToday ? '' : $('dayPick').value });
+      if (d.ok) {
+        data = d; $('loadMsg').textContent = '';
+        if (followToday) $('dayPick').value = d.date;
+        $('dayPick').max = d.today;
+        render();
+      } else if (d.error === 'bad pin' || d.error === 'locked') {
+        gate.show(d.error === 'locked' ? 'Too many wrong tries. Wait 10 minutes.' : 'The PIN changed. Enter the new one.');
+      } else {
+        $('loadMsg').textContent = 'The sheet returned an error: ' + d.error;
+      }
+    } catch (e) {
+      $('loadMsg').textContent = 'Could not reach the sheet. Check the connection; this page will try again.';
+    } finally {
+      $('refreshBtn').disabled = false;
+      if (followToday && !document.hidden) timer = setTimeout(refresh, AUTO_REFRESH_MS);
+    }
+  }
+
+  $('refreshBtn').addEventListener('click', refresh);
+  $('todayBtn').addEventListener('click', () => { followToday = true; refresh(); });
+  $('dayPick').addEventListener('change', () => { followToday = !$('dayPick').value || (data && $('dayPick').value === data.today); refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && followToday) refresh(); });
+  const gate = pcPinGate(refresh);
+  $('lockBtn').addEventListener('click', () => gate.show());
+  </script>
+</body>
+</html>
