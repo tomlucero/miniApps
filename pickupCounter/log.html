@@ -48,6 +48,7 @@
 
   .grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:8px; }
   .grid.three { grid-template-columns:repeat(3, 1fr); }
+  .grid:not(.three) > .tap:last-child:nth-child(odd) { grid-column:1 / -1; min-height:64px; }
   .tap { position:relative; min-height:84px; padding:10px 8px; border-radius:12px; border:0;
          background:var(--accent); color:var(--on-accent); font-weight:700; font-size:17px; line-height:1.15;
          box-shadow:0 2px 0 var(--accent-dark); transition:transform .06s; }
@@ -172,7 +173,7 @@
 
 <div id="toast" aria-live="polite"></div>
 
-<script src="config.js?v=20261204-1"></script>
+<script src="config.js?v=20261204-2"></script>
 <script>
 const QUEUE_KEY = 'pickupCounter.queue.v1';   // taps not yet saved to the sheet
 const UNDO_KEY  = 'pickupCounter.undo.v1';    // recent taps from this device, newest last

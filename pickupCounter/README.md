@@ -3,8 +3,8 @@
 A one-tap tally for the pickup counter, built the same way as Team Tracking (`orderMetrics/`).
 
 **What it does:** whoever is on the counter taps a big button each time someone is helped:
-an **in-store pickup** (Insite order, Special order or Department order) or **something else**
-(Question, RamTech, Not ready / not found, Other). Each tap becomes one row in a Google Sheet with the
+an **in-store pickup** (Insite order, Special order, Department order or Preorder) or **something else**
+(Question, RamTech, Return / exchange, Not ready / not found, Other). Each tap becomes one row in a Google Sheet with the
 date and time. The dashboard shows today, the week to date, an hour-by-hour chart and a day × hour
 "when are we busy" map for planning counter coverage.
 

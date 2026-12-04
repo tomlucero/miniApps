@@ -37,8 +37,10 @@ const ITEMS = {
   insite:    'Pickup · Insite order',
   special:   'Pickup · Special order',
   dept:      'Pickup · Department order',
+  preorder:  'Pickup · Preorder',
   question:  'Question',
   ramtech:   'RamTech',
+  returns:   'Return / exchange',
   not_ready: 'Not ready / not found',
   other:     'Other'
 };

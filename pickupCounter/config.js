@@ -16,11 +16,13 @@ const PC_GROUPS = [
     note: 'Customer picking up 2 orders? Tap 2 first, then the order type.', items: [
     { key: 'insite',  label: 'Insite order',     long: 'Pickup · Insite order',     icon: 'fa-globe' },
     { key: 'special', label: 'Special order',    long: 'Pickup · Special order',    icon: 'fa-star' },
-    { key: 'dept',    label: 'Department order', long: 'Pickup · Department order', icon: 'fa-building-columns' }
+    { key: 'dept',    label: 'Department order', long: 'Pickup · Department order', icon: 'fa-building-columns' },
+    { key: 'preorder', label: 'Preorder',        long: 'Pickup · Preorder',         icon: 'fa-calendar-check' }
   ]},
   { title: 'Other at the counter', icon: 'fa-comments', total: true, items: [
     { key: 'question',  label: 'Question',              long: 'Question',              icon: 'fa-circle-question' },
     { key: 'ramtech',   label: 'RamTech',               long: 'RamTech',               icon: 'fa-laptop' },
+    { key: 'returns',   label: 'Return / exchange',     long: 'Return / exchange',     icon: 'fa-arrow-right-arrow-left' },
     { key: 'not_ready', label: 'Not ready / not found', long: 'Not ready / not found', icon: 'fa-triangle-exclamation' },
     { key: 'other',     label: 'Other',                 long: 'Other',                 icon: 'fa-ellipsis', askNote: true }
   ]}
