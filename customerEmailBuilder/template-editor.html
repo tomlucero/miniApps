@@ -56,9 +56,36 @@
 
             <div class="vstack gap-3">
               <div>
-                <label class="form-label" for="templateSelect">Existing template</label>
+                <label class="form-label" for="templateSelect">Template</label>
                 <select class="form-select" id="templateSelect"></select>
-                <div class="form-text">Template key: <code id="templateKey"></code></div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                  <div class="form-text m-0">Template key: <code id="templateKey"></code></div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-sm btn-outline-success" id="showNewTemplate" type="button" aria-expanded="false" aria-controls="newTemplatePanel">+ New template</button>
+                    <button class="btn btn-sm btn-outline-danger" id="deleteTemplate" type="button">Delete template</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="new-template-panel p-3 d-none" id="newTemplatePanel">
+                <h3 class="h6 mb-3">Add a new template</h3>
+                <div class="vstack gap-3">
+                  <div>
+                    <label class="form-label" for="newTemplateName">Template name</label>
+                    <input class="form-control" id="newTemplateName" type="text" placeholder="e.g. Pre-break reminder">
+                    <div class="form-text">This is what staff pick from the template list.</div>
+                  </div>
+                  <div>
+                    <label class="form-label" for="newTemplateBase">Start from</label>
+                    <select class="form-select" id="newTemplateBase"></select>
+                    <div class="form-text">Copying a similar template brings over its wording and the extra info it asks for. You can change both afterward.</div>
+                  </div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-success" id="createTemplate" type="button">Create template</button>
+                    <button class="btn btn-outline-secondary" id="cancelNewTemplate" type="button">Cancel</button>
+                  </div>
+                  <div class="small text-danger" id="newTemplateError" aria-live="polite"></div>
+                </div>
               </div>
 
               <div>
@@ -81,10 +108,17 @@
                 <textarea class="form-control" id="noteTemplate" rows="4"></textarea>
               </div>
 
+              <fieldset>
+                <legend class="form-label mb-1">Extra info this email asks for</legend>
+                <div class="form-text mt-0 mb-2">Checked items add those boxes to the Customer Email Builder form when this template is picked.</div>
+                <div class="field-options" id="fieldOptions"></div>
+              </fieldset>
+
               <div>
                 <div class="form-label mb-2">Available placeholders</div>
                 <div class="d-flex flex-wrap gap-2" id="placeholderList"></div>
                 <div class="form-text">Keep the braces around placeholders. Conditional language added by the live app is preserved separately in the saved file.</div>
+                <div class="alert alert-warning small py-2 mt-2 mb-0 d-none" id="placeholderWarning" role="status"></div>
               </div>
 
               <div class="small text-success" id="saveStatus" aria-live="polite"></div>
@@ -201,15 +235,40 @@
         dayOne: ['{dayOneTitle}', '{courseName}'],
         gameDayPickup: ['{gameDate}'],
         couponRedeemed: ['{couponRedeemedDate}'],
-        couponDeadline: ['{couponDeadline}']
+        couponDeadline: ['{couponDeadline}'],
+        authorizedPickup: ['{authorizedPerson}'],
+        breakInfo: ['{break}', '{breakHours}']
       };
+      // Values the builder always fills in, whatever the template asks for.
+      const alwaysFilled = ['orderNumber', 'customer', 'employee', 'signatureName', 'generatedDate'];
+      // The "extra info" checkboxes. Keys match the "fields" flags app.js reads from templates.js.
+      const fieldOptions = [
+        ['pickup', 'Pickup dates', 'Date packed; restock date is set 21 days later'],
+        ['finalPickup', 'First reminder date', 'For a follow-up reminder'],
+        ['authorizedPickup', 'Authorized pickup person', 'Must be filled in before copying'],
+        ['gameDayPickup', 'Game date', ''],
+        ['breakInfo', 'Break name and hours', 'Fills {break} and {breakHours}'],
+        ['item', 'Unavailable item', ''],
+        ['substitutions', 'Substitution options', 'Adds the options list and reply prompt'],
+        ['restockExpected', 'Restock date options', 'Adds the hold-or-cancel questions'],
+        ['stockOrderContents', 'Only item on order?', 'Adds a line about the rest of the order'],
+        ['dayOne', 'Day One Access title and course', 'Adds the order wording for Day One'],
+        ['couponRedeemed', 'Coupon redeemed date', ''],
+        ['couponDeadline', 'Coupon response deadline', ''],
+        ['skipGreeting', 'Leave out "Hello {customer},"', 'Use when the body has its own greeting'],
+        ['skipReplyHelp', 'Leave out "Please reply…" line', 'Use when the body already says it']
+      ];
+      // Pickup Reminders links straight to this template, so it can be edited but not deleted.
+      const protectedTemplates = ['pickupReminder'];
       const sampleValues = {
         orderNumber: '209000', customer: 'Morgan Lee', employee: 'Taylor',
         item: 'Sample Item', originalPrice: '$24.99',
         expectedRestockDate: '06/28/2026', restockResponseDeadline: '06/24/2026',
         packedDate: '06/08/2026', firstReminderDate: '06/10/2026', restockDate: '06/24/2026',
         dayOneTitle: 'Sample Digital Textbook', courseName: 'CHEM 111', gameDate: '9/12',
-        couponRedeemedDate: '8/18', couponDeadline: '06/26/2026'
+        couponRedeemedDate: '8/18', couponDeadline: '06/26/2026',
+        authorizedPerson: 'Jordan Lee', generatedDate: '06/08/2026', signatureName: 'Taylor',
+        break: 'Fall Break', breakHours: 'Monday, Nov. 23 – Tuesday, Nov. 24: 9 a.m. to 4 p.m.\nWednesday, Nov. 25 – Sunday, Nov. 29: Closed'
       };
 
       /* ---------- File helpers ---------- */
@@ -225,23 +284,49 @@
       }
 
       // Short fingerprint of the editable wording, used to tell if a draft is out of date.
+      function comparable(template) {
+        if (!template) return null;
+        const fields = Object.keys(template.fields || {}).filter(key => template.fields[key]).sort();
+        return JSON.stringify([...editableFields.map(field => template[field]), fields]);
+      }
+
       function fingerprint(config) {
-        const text = JSON.stringify(Object.entries(config.templates).map(([key, t]) => [key, ...editableFields.map(f => t[f])]));
+        const text = JSON.stringify(Object.entries(config.templates).map(([key, t]) => [key, comparable(t)]));
         let hash = 5381;
         for (let i = 0; i < text.length; i++) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
         return hash.toString(36);
       }
 
+      // Keys of templates that were added, deleted, or changed between two configs.
       function changedTemplates(from, to) {
-        return Object.keys(to.templates).filter(key => {
-          const a = from.templates[key] || {};
-          const b = to.templates[key];
-          return editableFields.some(field => a[field] !== b[field]);
-        });
+        const keys = [...new Set([...Object.keys(from.templates), ...Object.keys(to.templates)])];
+        return keys.filter(key => comparable(from.templates[key]) !== comparable(to.templates[key]));
       }
 
-      function labelsFor(keys, config) {
-        return keys.map(key => (config.templates[key] && config.templates[key].label) || key);
+      function describeChanges(from, to) {
+        const keys = changedTemplates(from, to);
+        const label = key => (to.templates[key] || from.templates[key]).label || key;
+        return {
+          count: keys.length,
+          added: keys.filter(key => !from.templates[key]).map(label),
+          deleted: keys.filter(key => !to.templates[key]).map(label),
+          edited: keys.filter(key => from.templates[key] && to.templates[key]).map(label)
+        };
+      }
+
+      function changeSentence(changes) {
+        return [
+          changes.added.length ? `added ${changes.added.join(', ')}` : '',
+          changes.edited.length ? `edited ${changes.edited.join(', ')}` : '',
+          changes.deleted.length ? `deleted ${changes.deleted.join(', ')}` : ''
+        ].filter(Boolean).join('; ');
+      }
+
+      function labelsFor(keys, ...configs) {
+        return keys.map(key => {
+          const config = configs.find(c => c.templates[key]);
+          return (config && config.templates[key].label) || key;
+        });
       }
 
       function toBase64(text) {
@@ -259,21 +344,25 @@
       /* ---------- Drafts kept in this browser ---------- */
 
       function draftTemplates() {
-        const templates = {};
-        Object.entries(draftConfig.templates).forEach(([key, template]) => {
-          templates[key] = Object.fromEntries(editableFields.map(field => [field, template[field]]));
-        });
-        return templates;
+        return clone(draftConfig.templates);
       }
 
+      function validDraftTemplate(template) {
+        return template && editableFields.every(field => typeof template[field] === 'string');
+      }
+
+      // Applies a saved draft on top of draftConfig: edits, new templates, and deletions.
       function applyDraft(saved) {
-        Object.keys(draftConfig.templates).forEach(key => {
-          const savedTemplate = saved.templates[key];
-          if (!savedTemplate) return;
-          editableFields.forEach(field => {
-            if (typeof savedTemplate[field] === 'string') draftConfig.templates[key][field] = savedTemplate[field];
-          });
+        const next = clone(draftConfig.templates);
+        (saved.deleted || []).forEach(key => { if (!protectedTemplates.includes(key)) delete next[key]; });
+        Object.entries(saved.templates).forEach(([key, template]) => {
+          if (!validDraftTemplate(template)) return;
+          const fields = template.fields && typeof template.fields === 'object'
+            ? template.fields
+            : (next[key] && next[key].fields) || {};
+          next[key] = { ...(next[key] || {}), ...Object.fromEntries(editableFields.map(f => [f, template[f]])), fields: clone(fields) };
         });
+        draftConfig.templates = next;
       }
 
       function restoreSavedDraft() {
@@ -291,16 +380,18 @@
         draftConfig = preview;
         applyDraft(saved);
         const touched = changedTemplates(sourceConfig, draftConfig);
+        const touchedLabels = labelsFor(touched, draftConfig, sourceConfig);
         draftConfig = keepDraft;
         if (!touched.length) { clearDraft(); return; }
         staleDraft = saved;
-        $('staleDraftDetail').textContent = ` It changes: ${labelsFor(touched, sourceConfig).join(', ')}.`;
+        $('staleDraftDetail').textContent = ` It changes: ${touchedLabels.join(', ')}.`;
         $('staleDraftBanner').classList.remove('d-none');
       }
 
       function saveDraft() {
         try {
-          localStorage.setItem(storageKey, JSON.stringify({ base: fingerprint(sourceConfig), templates: draftTemplates() }));
+          const deleted = Object.keys(sourceConfig.templates).filter(key => !draftConfig.templates[key]);
+          localStorage.setItem(storageKey, JSON.stringify({ base: fingerprint(sourceConfig), templates: draftTemplates(), deleted }));
           $('saveStatus').textContent = 'Unsaved edits kept in this browser.';
         } catch {
           $('saveStatus').textContent = 'Preview updated, but browser storage is unavailable.';
@@ -329,12 +420,78 @@
         return [...new Set([...placeholders, ...used])];
       }
 
+      // Placeholders the template uses that the builder won't fill in as things stand.
+      function placeholderProblems(template) {
+        const used = [...new Set((`${template.subject} ${template.body} ${template.note}`.match(/\{[A-Za-z][A-Za-z0-9]*\}/g) || []))];
+        const fields = template.fields || {};
+        const needsOption = [];
+        const unknown = [];
+        used.forEach(placeholder => {
+          const name = placeholder.slice(1, -1);
+          if (alwaysFilled.includes(name)) return;
+          const owner = Object.entries(fieldPlaceholders).find(([, list]) => list.includes(placeholder));
+          if (!owner) { unknown.push(placeholder); return; }
+          const [field] = owner;
+          if (fields[field]) return;
+          const option = fieldOptions.find(([key]) => key === field);
+          needsOption.push([placeholder, option ? option[1] : field]);
+        });
+        return { needsOption, unknown };
+      }
+
+      function renderPlaceholderWarning() {
+        const template = draftConfig.templates[$('templateSelect').value];
+        const { needsOption, unknown } = placeholderProblems(template);
+        const lines = [
+          ...needsOption.map(([placeholder, option]) => `${placeholder} needs "${option}" checked above, or the email will show a blank like [date].`),
+          ...unknown.map(placeholder => `${placeholder} isn't a placeholder the builder knows, so it will appear as typed.`)
+        ];
+        $('placeholderWarning').textContent = lines.join(' ');
+        $('placeholderWarning').classList.toggle('d-none', !lines.length);
+      }
+
+      function renderFieldOptions() {
+        const key = $('templateSelect').value;
+        const fields = draftConfig.templates[key].fields || {};
+        $('fieldOptions').replaceChildren(...fieldOptions.map(([field, label, hint]) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'form-check';
+          const input = document.createElement('input');
+          input.className = 'form-check-input';
+          input.type = 'checkbox';
+          input.id = `field-${field}`;
+          input.checked = Boolean(fields[field]);
+          input.addEventListener('change', () => toggleField(field, input.checked));
+          const text = document.createElement('label');
+          text.className = 'form-check-label';
+          text.htmlFor = input.id;
+          text.textContent = label;
+          wrap.append(input, text);
+          if (hint) {
+            const small = document.createElement('div');
+            small.className = 'form-text';
+            small.textContent = hint;
+            wrap.appendChild(small);
+          }
+          return wrap;
+        }));
+      }
+
+      function toggleField(field, on) {
+        const template = draftConfig.templates[$('templateSelect').value];
+        template.fields = { ...(template.fields || {}) };
+        if (on) template.fields[field] = true; else delete template.fields[field];
+        afterDraftChange();
+        renderPlaceholderList();
+      }
+
       function updatePreview() {
         const template = draftConfig.templates[$('templateSelect').value];
         $('previewLabel').textContent = template.label || '(Untitled template)';
         $('previewSubject').textContent = replaceSampleTokens(template.subject);
         $('previewBody').textContent = replaceSampleTokens(template.body);
         $('previewNote').textContent = replaceSampleTokens(template.note, true);
+        renderPlaceholderWarning();
       }
 
       function renderPlaceholderList() {
@@ -355,16 +512,109 @@
         $('subjectTemplate').value = template.subject;
         $('bodyTemplate').value = template.body;
         $('noteTemplate').value = template.note;
+        const locked = protectedTemplates.includes(key);
+        $('deleteTemplate').disabled = locked;
+        $('deleteTemplate').title = locked ? 'Pickup Reminders links to this template, so it cannot be deleted.' : '';
+        renderFieldOptions();
         renderPlaceholderList();
         updatePreview();
       }
 
       function updateChangeSummary() {
-        const changed = changedTemplates(sourceConfig, draftConfig);
-        $('changeSummary').textContent = changed.length
-          ? `Unsaved changes in ${changed.length} template${changed.length === 1 ? '' : 's'}: ${labelsFor(changed, draftConfig).join(', ')}.`
+        const changes = describeChanges(sourceConfig, draftConfig);
+        const sentence = changeSentence(changes);
+        $('changeSummary').textContent = changes.count
+          ? `Unsaved changes: ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`
           : 'No unsaved changes.';
-        $('saveToGitHub').disabled = changed.length === 0;
+        $('saveToGitHub').disabled = changes.count === 0;
+      }
+
+      function afterDraftChange() {
+        saveDraft();
+        updatePreview();
+        updateChangeSummary();
+        $('copyFile').disabled = true;
+        $('outputStatus').className = 'small mt-2 text-warning-emphasis';
+        $('outputStatus').textContent = 'Draft changed. Generate templates.js again before copying.';
+      }
+
+      // Every template needs a name, subject and body, and names must not repeat.
+      function draftProblems() {
+        const problems = [];
+        const seen = new Map();
+        Object.values(draftConfig.templates).forEach(template => {
+          const name = template.label.trim();
+          if (!name) problems.push('A template has no name.');
+          else if (!template.subject.trim()) problems.push(`"${name}" has no subject line.`);
+          else if (!template.body.trim()) problems.push(`"${name}" has no email body.`);
+          const lower = name.toLowerCase();
+          if (name && seen.has(lower)) problems.push(`Two templates are named "${name}".`);
+          seen.set(lower, true);
+        });
+        return [...new Set(problems)];
+      }
+
+      /* ---------- New and deleted templates ---------- */
+
+      function keyFromName(name) {
+        const words = name.normalize('NFKD').replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+        let base = words.map((word, i) => i === 0 ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join('') || 'template';
+        if (/^[0-9]/.test(base)) base = `template${base}`;
+        let key = base;
+        for (let n = 2; draftConfig.templates[key] || sourceConfig.templates[key]; n++) key = `${base}${n}`;
+        return key;
+      }
+
+      function showNewTemplatePanel(show) {
+        $('newTemplatePanel').classList.toggle('d-none', !show);
+        $('showNewTemplate').setAttribute('aria-expanded', String(show));
+        $('newTemplateError').textContent = '';
+        if (!show) return;
+        const base = $('newTemplateBase');
+        base.replaceChildren(new Option('Blank template', ''));
+        Object.entries(draftConfig.templates).forEach(([key, template]) => base.appendChild(new Option(`Copy of ${template.label}`, key)));
+        $('newTemplateName').value = '';
+        $('newTemplateName').focus();
+      }
+
+      function createTemplate() {
+        const name = $('newTemplateName').value.trim();
+        if (!name) { $('newTemplateError').textContent = 'Give the template a name.'; return; }
+        if (Object.values(draftConfig.templates).some(t => t.label.trim().toLowerCase() === name.toLowerCase())) {
+          $('newTemplateError').textContent = `There's already a template named "${name}".`;
+          return;
+        }
+        const baseKey = $('newTemplateBase').value;
+        const base = baseKey ? draftConfig.templates[baseKey] : null;
+        const key = keyFromName(name);
+        draftConfig.templates[key] = base
+          ? { ...clone(base), label: name }
+          : {
+              label: name,
+              subject: 'CSU Bookstore order #{orderNumber}',
+              body: 'Write the email here. {orderNumber} fills in the order number.',
+              note: 'Emailed customer regarding ' + name.toLowerCase(),
+              fields: {}
+            };
+        showNewTemplatePanel(false);
+        reloadEditor(`Created "${name}". Edit it below, then save to GitHub to add it to the live builder.`, key);
+        saveDraft();
+        $('templateLabel').focus();
+      }
+
+      function deleteTemplate() {
+        const key = $('templateSelect').value;
+        if (protectedTemplates.includes(key)) return;
+        const template = draftConfig.templates[key];
+        const isNew = !sourceConfig.templates[key];
+        const message = isNew
+          ? `Remove the new template "${template.label}"? It hasn't been saved yet.`
+          : `Delete "${template.label}"?\n\nIt disappears from the Customer Email Builder when you save to GitHub. You can undo this with Discard Edits until then.`;
+        if (!confirm(message)) return;
+        delete draftConfig.templates[key];
+        reloadEditor(`"${template.label}" ${isNew ? 'removed' : 'will be deleted when you save to GitHub'}.`);
+        saveDraft();
+        afterDraftChange();
       }
 
       function updateSelectedTemplate() {
@@ -374,15 +624,17 @@
         template.body = $('bodyTemplate').value;
         template.note = $('noteTemplate').value;
         $('templateSelect').selectedOptions[0].textContent = template.label || '(Untitled template)';
-        saveDraft();
-        updatePreview();
-        updateChangeSummary();
-        $('copyFile').disabled = true;
-        $('outputStatus').className = 'small mt-2 text-warning-emphasis';
-        $('outputStatus').textContent = 'Draft changed. Generate templates.js again before copying.';
+        renderPlaceholderList();
+        afterDraftChange();
       }
 
       function generateFile() {
+        const problems = draftProblems();
+        if (problems.length) {
+          $('outputStatus').className = 'small mt-2 text-danger';
+          $('outputStatus').textContent = `Fix first: ${problems.join(' ')}`;
+          return;
+        }
         $('generatedOutput').value = buildFile(draftConfig);
         $('copyFile').disabled = false;
         $('outputStatus').className = 'small mt-2 text-success';
@@ -402,8 +654,8 @@
         }
       }
 
-      function reloadEditor(message) {
-        const selected = $('templateSelect').value;
+      function reloadEditor(message, selectKey) {
+        const selected = selectKey || $('templateSelect').value;
         $('templateSelect').replaceChildren();
         populateTemplateSelect();
         if (draftConfig.templates[selected]) $('templateSelect').value = selected;
@@ -496,8 +748,10 @@
       async function saveToGitHub() {
         const token = getToken();
         if (!token) { showConnected(false); setPublishStatus('Connect a GitHub token first.', 'danger'); return; }
-        const changed = changedTemplates(sourceConfig, draftConfig);
-        if (!changed.length) { setPublishStatus('Nothing to save.'); return; }
+        const changes = describeChanges(sourceConfig, draftConfig);
+        if (!changes.count) { setPublishStatus('Nothing to save.'); return; }
+        const problems = draftProblems();
+        if (problems.length) { setPublishStatus(`Not saved. Fix first: ${problems.join(' ')}`, 'danger'); return; }
 
         $('saveToGitHub').disabled = true;
         setPublishStatus('Saving…');
@@ -510,14 +764,14 @@
           const liveConfig = parseFile(fromBase64(current.data.content));
           const changedRemotely = changedTemplates(sourceConfig, liveConfig);
           if (changedRemotely.length || JSON.stringify(liveConfig) !== JSON.stringify(sourceConfig)) {
-            const names = changedRemotely.length ? ` (${labelsFor(changedRemotely, liveConfig).join(', ')})` : '';
+            const names = changedRemotely.length ? ` (${labelsFor(changedRemotely, liveConfig, sourceConfig).join(', ')})` : '';
             setPublishStatus(`Not saved: the templates were changed on GitHub after you opened this page${names}. Your edits are still here. Reload the page in a minute to get the latest, then choose whether to restore your edits.`, 'danger');
             return;
           }
 
-          const names = labelsFor(changed, draftConfig);
+          const summary = changeSentence(changes);
           const note = $('commitNote').value.trim();
-          const message = `Update email templates: ${names.join(', ')}${note ? `\n\n${note}` : ''}\n\nSaved from the Email Template Editor.`;
+          const message = `Email templates: ${summary}${note ? `\n\n${note}` : ''}\n\nSaved from the Email Template Editor.`;
           const saved = await github(path, token, {
             method: 'PUT',
             body: JSON.stringify({ message, content: toBase64(buildFile(draftConfig)), sha: current.data.sha, branch: GITHUB.branch })
@@ -529,7 +783,7 @@
           $('commitNote').value = '';
           updateChangeSummary();
           const link = saved.data?.commit?.html_url;
-          setPublishStatus(`Saved ${names.join(', ')}. The live Customer Email Builder updates in about 1–2 minutes.${link ? ` <a href="${link}" target="_blank" rel="noopener">View this change on GitHub</a>.` : ''}`, 'success', true);
+          setPublishStatus(`Saved: ${summary}. The live Customer Email Builder updates in about 1–2 minutes.${link ? ` <a href="${link}" target="_blank" rel="noopener">View this change on GitHub</a>.` : ''}`, 'success', true);
           $('saveStatus').textContent = '';
         } catch (error) {
           setPublishStatus(error instanceof SyntaxError || /format/.test(error.message)
@@ -549,7 +803,12 @@
       showConnected(Boolean(getToken()));
       ['templateLabel', 'subjectTemplate', 'bodyTemplate', 'noteTemplate']
         .forEach(id => $(id).addEventListener('input', updateSelectedTemplate));
-      $('templateSelect').addEventListener('change', loadSelectedTemplate);
+      $('templateSelect').addEventListener('change', () => { showNewTemplatePanel(false); loadSelectedTemplate(); });
+      $('showNewTemplate').addEventListener('click', () => showNewTemplatePanel($('newTemplatePanel').classList.contains('d-none')));
+      $('cancelNewTemplate').addEventListener('click', () => showNewTemplatePanel(false));
+      $('createTemplate').addEventListener('click', createTemplate);
+      $('newTemplateName').addEventListener('keydown', event => { if (event.key === 'Enter') createTemplate(); });
+      $('deleteTemplate').addEventListener('click', deleteTemplate);
       $('generateFile').addEventListener('click', generateFile);
       $('copyFile').addEventListener('click', copyGeneratedFile);
       $('resetEditor').addEventListener('click', resetEditor);

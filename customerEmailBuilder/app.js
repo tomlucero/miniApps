@@ -180,6 +180,7 @@
     $('dayOneFields').classList.toggle('d-none', !fields.dayOne);
     $('authorizedPickupFields').classList.toggle('d-none', !fields.authorizedPickup);
     $('gameDayPickupFields').classList.toggle('d-none', !fields.gameDayPickup);
+    $('breakFields').classList.toggle('d-none', !fields.breakInfo);
     $('couponFields').classList.toggle('d-none', !fields.couponRedeemed && !fields.couponDeadline);
     $('couponRedeemedField').classList.toggle('d-none', !fields.couponRedeemed);
     $('couponDeadlineField').classList.toggle('d-none', !fields.couponDeadline);
@@ -251,6 +252,8 @@
       courseName: clean($('courseName').value, '[class/course]'),
       authorizedPerson: clean(authorizedPersonValue, '[authorized pickup person]'),
       gameDate: formatShortDate($('gameDate').value),
+      break: clean($('breakName').value, '[break name]'),
+      breakHours: clean($('breakHours').value, '[hours during break]'),
       couponRedeemedDate: formatShortDate($('couponRedeemedDate').value, '[redeemed date]'),
       couponDeadline: formatDate($('couponDeadline').value),
       generatedDate: today()
