@@ -236,7 +236,8 @@
         gameDayPickup: ['{gameDate}'],
         couponRedeemed: ['{couponRedeemedDate}'],
         couponDeadline: ['{couponDeadline}'],
-        authorizedPickup: ['{authorizedPerson}']
+        authorizedPickup: ['{authorizedPerson}'],
+        breakInfo: ['{break}', '{breakHours}']
       };
       // Values the builder always fills in, whatever the template asks for.
       const alwaysFilled = ['orderNumber', 'customer', 'employee', 'signatureName', 'generatedDate'];
@@ -246,6 +247,7 @@
         ['finalPickup', 'First reminder date', 'For a follow-up reminder'],
         ['authorizedPickup', 'Authorized pickup person', 'Must be filled in before copying'],
         ['gameDayPickup', 'Game date', ''],
+        ['breakInfo', 'Break name and hours', 'Fills {break} and {breakHours}'],
         ['item', 'Unavailable item', ''],
         ['substitutions', 'Substitution options', 'Adds the options list and reply prompt'],
         ['restockExpected', 'Restock date options', 'Adds the hold-or-cancel questions'],
@@ -265,7 +267,8 @@
         packedDate: '06/08/2026', firstReminderDate: '06/10/2026', restockDate: '06/24/2026',
         dayOneTitle: 'Sample Digital Textbook', courseName: 'CHEM 111', gameDate: '9/12',
         couponRedeemedDate: '8/18', couponDeadline: '06/26/2026',
-        authorizedPerson: 'Jordan Lee', generatedDate: '06/08/2026', signatureName: 'Taylor'
+        authorizedPerson: 'Jordan Lee', generatedDate: '06/08/2026', signatureName: 'Taylor',
+        break: 'Fall Break', breakHours: 'Monday, Nov. 23 – Tuesday, Nov. 24: 9 a.m. to 4 p.m.\nWednesday, Nov. 25 – Sunday, Nov. 29: Closed'
       };
 
       /* ---------- File helpers ---------- */
