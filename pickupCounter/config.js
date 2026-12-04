@@ -2,7 +2,7 @@
 
 // ---- EDIT THESE TWO LINES --------------------------------------------------------
 // The Apps Script web app URL (ends in /exec). The PIN does NOT go here: it lives only in the Apps Script.
-const PC_ENDPOINT = '';
+const PC_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxt6rKOfUk8dPwxS_dYe0OLlfUx4gbRXxoNJvx6hFRElMimSSjfVIIhbuJSdCWdOt_H/exec';
 // Optional: the Google Sheet's address, so the dashboard shows an "Open sheet" button. Leave '' to hide it.
 const PC_SHEET_URL = '';
 // ---------------------------------------------------------------------------------
