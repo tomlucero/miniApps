@@ -49,6 +49,11 @@
 .pickup-label span { font-size: clamp(.38rem, .85vw, .65rem); font-weight: 600; }
 .pickup-label strong { font-size: clamp(.46rem, 1vw, .75rem); font-weight: 800; white-space: nowrap; }
 .pickup-label.simple span, .pickup-label.simple strong { font-size: clamp(.45rem, 1vw, .76rem); }
+/* Blank labels: a line to write the date on in place of the printed date. */
+.pickup-label.blank .label-line { align-items: flex-end; justify-content: flex-start; }
+.pickup-label.blank .label-line > span:first-child { flex: none; }
+.pickup-label.blank .write-line { flex: 1 1 auto; min-width: 0; height: 1.15em; border-bottom: 1px solid #111; }
+.date-mode-off { opacity: .55; }
 
 .print-area { display: none; }
 
@@ -61,8 +66,8 @@
   .style-toggle, .calculation-preview { grid-template-columns: 1fr; }
   .action-row .btn { width: 100%; justify-content: center; }
   .summary-grid { grid-template-columns: 1fr; }
-  .pickup-label .label-line { display: block; }
-  .pickup-label strong { display: block; }
+  .pickup-label:not(.blank) .label-line { display: block; }
+  .pickup-label:not(.blank) strong { display: block; }
 }
 
 @page { size: letter portrait; margin: 0; }
@@ -78,4 +83,6 @@
   .pickup-label span { font-size: 8.5pt; }
   .pickup-label strong { font-size: 10pt; }
   .pickup-label.simple span, .pickup-label.simple strong { font-size: 10.5pt; }
+  .pickup-label.blank .label-line + .label-line { margin-top: .1in; }
+  .pickup-label.blank .write-line { height: 12pt; border-bottom-width: .75pt; }
 }

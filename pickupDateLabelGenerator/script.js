@@ -114,6 +114,22 @@
     return form.elements.labelStyle.value;
   }
 
+  function isBlankMode() {
+    return form.elements.dateMode.value === "blank";
+  }
+
+  // Blank labels need no packed date, so that box is turned off while they're chosen.
+  function updateDateMode() {
+    const blank = isBlankMode();
+    packedDate.disabled = blank;
+    packedDate.required = !blank;
+    packedDate.closest(".col-md-6").classList.toggle("date-mode-off", blank);
+    document.getElementById("dateModeHelp").textContent = blank
+      ? "Prints labels with lines to write the dates on by hand. Remind is 14 days after packing; restock is 21."
+      : "Prints the reminder and restock dates for one packed date.";
+    document.getElementById("previewHeading").textContent = blank ? "Blank pickup date labels" : "Pickup date labels";
+  }
+
   function showStatus(message = "", type = "") {
     formStatus.textContent = message;
     formStatus.className = `form-status mt-3${type ? ` ${type}` : ""}`;
@@ -206,6 +222,11 @@
   }
 
   function updateCalculatedDates() {
+    if (isBlankMode()) {
+      document.getElementById("calculatedReminder").textContent = "Write in (+14 days)";
+      document.getElementById("calculatedRestock").textContent = "Write in (+21 days)";
+      return;
+    }
     const packed = parseLocalDate(packedDate.value);
     document.getElementById("calculatedReminder").textContent = packed ? formatDate(addDays(packed, 14)) : "—";
     document.getElementById("calculatedRestock").textContent = packed ? formatDate(addDays(packed, 21)) : "—";
@@ -236,9 +257,12 @@
     Object.entries(values).forEach(([property, value]) => sheet.style.setProperty(property, value));
   }
 
+  // dates is null for blank labels: each date becomes a line to write on.
   function buildLabel(style, dates) {
+    const blank = !dates;
     const label = document.createElement("div");
-    label.className = `pickup-label ${style}`;
+    label.className = `pickup-label ${style}${blank ? " blank" : ""}`;
+    if (blank) dates = { packed: "", reminder: "", restock: "" };
     const lines = style === "detailed"
       ? [["Packed", dates.packed], ["Remind", dates.reminder], ["Restock", dates.restock]]
       : [["Remind", dates.reminder], ["Restock", dates.restock]];
@@ -247,8 +271,15 @@
       line.className = "label-line";
       const labelName = document.createElement("span");
       labelName.textContent = `${name}:`;
-      const labelValue = document.createElement("strong");
-      labelValue.textContent = value;
+      let labelValue;
+      if (blank) {
+        labelValue = document.createElement("span");
+        labelValue.className = "write-line";
+        labelValue.setAttribute("aria-label", `${name} date, write in`);
+      } else {
+        labelValue = document.createElement("strong");
+        labelValue.textContent = value;
+      }
       line.append(labelName, labelValue);
       label.appendChild(line);
     });
@@ -286,9 +317,9 @@
   }
 
   function validateInputs() {
-    const packed = parseLocalDate(packedDate.value);
+    const packed = isBlankMode() ? null : parseLocalDate(packedDate.value);
     const count = Number(labelCount.value);
-    if (!packed) throw new Error("Choose a valid packed date.");
+    if (!packed && !isBlankMode()) throw new Error("Choose a valid packed date.");
     if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("Enter a whole number of labels between 1 and 500.");
     return { packed, count };
   }
@@ -299,11 +330,11 @@
       const template = currentTemplate();
       const style = selectedStyle();
       const startIndex = (Number(startingRow.value) - 1) * template.columns + (Number(startingColumn.value) - 1);
-      const dates = {
+      const dates = packed ? {
         packed: formatDate(packed),
         reminder: formatDate(addDays(packed, 14)),
         restock: formatDate(addDays(packed, 21))
-      };
+      } : null;
 
       screenPreview.replaceChildren();
       printArea.replaceChildren();
@@ -332,7 +363,7 @@
       document.getElementById("startingPosition").textContent = `Row ${startingRow.value}, Column ${startingColumn.value}`;
       document.getElementById("templateName").textContent = template.name;
       document.getElementById("sheetCount").textContent = `${pageIndex} ${pageIndex === 1 ? "sheet" : "sheets"}`;
-      showStatus(`${generated} ${generated === 1 ? "label is" : "labels are"} ready to print.`, "success");
+      showStatus(`${generated} ${isBlankMode() ? "blank " : ""}${generated === 1 ? "label is" : "labels are"} ready to print.`, "success");
       return true;
     } catch (error) {
       clearPreview();
@@ -353,6 +384,7 @@
     }
     startingRow.value = "1";
     startingColumn.value = "1";
+    updateDateMode();
     updateCalculatedDates();
     updateSummaryPosition();
     document.getElementById("totalRequested").textContent = "0";
@@ -373,6 +405,7 @@
     generateLabels();
   });
   form.addEventListener("input", () => {
+    updateDateMode();
     updateCalculatedDates();
     if (generatedLabelCount) clearPreview();
   });
@@ -396,6 +429,7 @@
   });
 
   packedDate.value = localDateInputValue();
+  updateDateMode();
   updateCalculatedDates();
   try {
     const templateErrors = loadTemplates();
