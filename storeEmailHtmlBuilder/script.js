@@ -21,6 +21,9 @@
  *   makes a link, and email addresses / https:// links are linked
  *   automatically. A blank line starts a new paragraph. Empty fields are
  *   left out of the email.
+ *
+ * Import: pasted HTML made by this builder reopens in the form (see
+ * builderDataComment). Any other HTML opens in the visual editor further down.
  */
 
 const BRAND = {
@@ -276,7 +279,7 @@ function prettyDateTime(value) {
 
 /* ---------- The one shared layout ---------- */
 
-function emailShell(template, form, bodyRows) {
+function emailShell(template, form, bodyRows, dataComment = "") {
   const preheader = has(form.preheader)
     ? `<div style="display:none; font-size:1px; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden; mso-hide:all;">${safeText(form.preheader.trim())}${"&#847;&zwnj;&nbsp;".repeat(40)}</div>`
     : "";
@@ -300,6 +303,7 @@ function emailShell(template, form, bodyRows) {
   <meta name="color-scheme" content="light">
   <meta name="supported-color-schemes" content="light">
   <title>${safeText(template.title)}</title>
+  ${dataComment}
   <!--[if mso]>
   <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
   <![endif]-->
@@ -822,32 +826,75 @@ const elements = {
   formStatus: document.getElementById("formStatus"),
   templateBadge: document.getElementById("templateBadge"),
   emailPreview: document.getElementById("emailPreview"),
-  htmlOutput: document.getElementById("htmlOutput")
+  htmlOutput: document.getElementById("htmlOutput"),
+  previewEyebrow: document.getElementById("previewEyebrow"),
+  previewHeading: document.getElementById("previewHeading"),
+  outputEyebrow: document.getElementById("outputEyebrow"),
+  htmlOutputHeading: document.getElementById("htmlOutputHeading"),
+  importDetails: document.getElementById("importDetails"),
+  importInput: document.getElementById("importInput"),
+  importButton: document.getElementById("importButton"),
+  importFile: document.getElementById("importFile"),
+  importStatus: document.getElementById("importStatus"),
+  editCard: document.getElementById("editCard"),
+  editSource: document.getElementById("editSource"),
+  editStatus: document.getElementById("editStatus"),
+  backToBuilderButton: document.getElementById("backToBuilderButton"),
+  revertButton: document.getElementById("revertButton"),
+  insertToken: document.getElementById("insertToken"),
+  checkList: document.getElementById("checkList")
 };
+
+// "builder" = the template form; "edit" = the visual editor for imported HTML.
+let mode = "builder";
 
 function currentTemplate() {
   return EMAIL_TEMPLATES.find((template) => template.id === elements.templateType.value) || EMAIL_TEMPLATES[0];
 }
 
-function readForm(template) {
-  const form = {
+function readAlert() {
+  return {
     includeAlert: elements.includeAlert.checked,
     alertHeadline: elements.alertHeadline.value,
     alertMessage: elements.alertMessage.value,
     alertStart: elements.alertStart.value,
     alertEnd: elements.alertEnd.value
   };
+}
+
+// Field values exactly as typed (before {placeholders} are filled in).
+function readFields(template) {
+  const values = {};
   template.fields.forEach((field) => {
     const input = document.getElementById(`field-${field.key}`);
-    form[field.key] = input ? input.value : field.value;
+    values[field.key] = input ? input.value : field.value;
   });
-  return template.rentalTerm ? applyRentalTerm(form) : form;
+  return values;
 }
 
 function buildEmailHtml() {
   const template = currentTemplate();
-  const form = readForm(template);
-  return emailShell(template, form, template.body(form).filter(Boolean));
+  const fields = readFields(template);
+  const alert = readAlert();
+  const form = { ...alert, ...fields };
+  if (template.rentalTerm) applyRentalTerm(form);
+  return emailShell(template, form, template.body(form).filter(Boolean), builderDataComment(template, fields, alert));
+}
+
+/*
+ * A hidden comment in the <head> of every generated email holds the form
+ * values, so importing the HTML later reopens it in the form. It is plain
+ * ASCII and never contains "<", ">" or "--", so the CMS will not fill in
+ * <<<CODES>>> inside it and it cannot end the comment early.
+ */
+const DATA_COMMENT_PREFIX = "store-email-builder-data:";
+const DATA_COMMENT_RE = /<!--\s*store-email-builder-data:([\s\S]*?)-->\s*/;
+
+function builderDataComment(template, fields, alert) {
+  const json = JSON.stringify({ v: 1, template: template.id, fields, alert })
+    .replace(/[<>&\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+    .replace(/--/g, "-\\u002d");
+  return `<!-- ${DATA_COMMENT_PREFIX}${json} -->`;
 }
 
 function renderTemplateFields(template) {
@@ -893,6 +940,7 @@ function populateTemplateSelect() {
 }
 
 function loadTemplateDefaults() {
+  setMode("builder");
   renderTemplateFields(currentTemplate());
   elements.alertHeadline.value = DEFAULT_ALERT.headline;
   elements.alertMessage.value = DEFAULT_ALERT.message;
@@ -904,6 +952,7 @@ function loadTemplateDefaults() {
 }
 
 function updateOutput() {
+  if (mode !== "builder") return;
   const html = buildEmailHtml();
   elements.htmlOutput.value = html;
   // Preview only: show CMS codes as readable text. The copied HTML is unchanged.
@@ -913,7 +962,8 @@ function updateOutput() {
 }
 
 async function copyHtml() {
-  updateOutput();
+  if (mode === "edit") syncEditorOutput();
+  else updateOutput();
   try {
     await navigator.clipboard.writeText(elements.htmlOutput.value);
     showStatus("Generated HTML copied to clipboard.");
@@ -925,12 +975,13 @@ async function copyHtml() {
 }
 
 function downloadHtml() {
-  updateOutput();
+  if (mode === "edit") syncEditorOutput();
+  else updateOutput();
   const blob = new Blob([elements.htmlOutput.value], { type: "text/html" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${currentTemplate().id}.html`;
+  anchor.download = mode === "edit" ? editor.downloadName : `${currentTemplate().id}.html`;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
@@ -938,12 +989,455 @@ function downloadHtml() {
   showStatus("HTML file downloaded.");
 }
 
-function showStatus(message) {
-  elements.formStatus.textContent = message;
-  window.clearTimeout(showStatus.timer);
-  showStatus.timer = window.setTimeout(() => {
-    elements.formStatus.textContent = "";
-  }, 3500);
+// Shows a message in the visible panel (or the given one) for a few seconds.
+function showStatus(message, { target, error = false, duration = 3500 } = {}) {
+  const el = target || (mode === "edit" ? elements.editStatus : elements.formStatus);
+  el.textContent = message;
+  el.classList.toggle("is-error", error);
+  window.clearTimeout(el.statusTimer);
+  if (duration) el.statusTimer = window.setTimeout(() => { el.textContent = ""; }, duration);
+}
+
+/* ---------- Import ---------- */
+
+function importHtml(rawHtml, sourceName = "") {
+  const html = String(rawHtml || "").trim();
+  const target = elements.importStatus;
+  if (!html) {
+    showStatus("Paste the email HTML first, or choose an .html file.", { target, error: true });
+    return;
+  }
+
+  // Made with this builder: reopen it in the form.
+  const match = DATA_COMMENT_RE.exec(html);
+  if (match) {
+    const restored = restoreBuilderData(match[1]);
+    if (restored) {
+      showStatus(restored, { target, duration: 8000 });
+      return;
+    }
+  }
+
+  if (!/<\/?(html|body|table|td|p|div|span|a|h[1-6])\b/i.test(html)) {
+    showStatus("That does not look like email HTML. Copy the full HTML source from the CMS and try again.", { target, error: true });
+    return;
+  }
+  startEditing(html, sourceName);
+  showStatus(`Opened ${sourceName ? `“${sourceName}”` : "the pasted email"} in the visual editor. Click any text in the preview to change it.`, { target, duration: 8000 });
+}
+
+// Returns a status message, or "" when the saved data could not be used.
+function restoreBuilderData(json) {
+  let data;
+  try {
+    data = JSON.parse(json.trim());
+  } catch (error) {
+    return "";
+  }
+  const template = EMAIL_TEMPLATES.find((t) => t.id === data.template);
+  if (!template || !data.fields) return "";
+
+  elements.templateType.value = template.id;
+  loadTemplateDefaults();
+  let missing = 0;
+  template.fields.forEach((field) => {
+    const input = document.getElementById(`field-${field.key}`);
+    if (typeof data.fields[field.key] === "string") input.value = data.fields[field.key];
+    else missing += 1;
+  });
+  const alert = data.alert || {};
+  if (typeof alert.alertHeadline === "string") elements.alertHeadline.value = alert.alertHeadline;
+  if (typeof alert.alertMessage === "string") elements.alertMessage.value = alert.alertMessage;
+  elements.alertStart.value = alert.alertStart || "";
+  elements.alertEnd.value = alert.alertEnd || "";
+  elements.includeAlert.checked = Boolean(alert.includeAlert);
+  elements.alertFields.classList.toggle("d-none", !elements.includeAlert.checked);
+  updateOutput();
+  elements.form.scrollIntoView({ behavior: "smooth", block: "start" });
+  return `Reopened your ${template.name} email in the form with its saved wording.${missing ? ` ${missing} newer field${missing === 1 ? "" : "s"} use the default wording; check ${missing === 1 ? "it" : "them"} before copying.` : ""}`;
+}
+
+/* ---------- Visual editor for imported HTML ----------
+ * The imported email is shown in the preview with its body editable. CMS
+ * codes are swapped for markers before the browser reads the HTML (the
+ * browser would otherwise read <<<ORDERNUM>>> as a tag) and shown as
+ * yellow chips that cannot be typed into. Copy/Download turn everything
+ * back into plain HTML with the codes restored.
+ */
+
+const TOKEN_RE = /<<<([A-Za-z0-9_-]+)>>>/g;
+const ESCAPED_TOKEN_RE = /&lt;&lt;&lt;([A-Za-z0-9_-]+)&gt;&gt;&gt;/g;
+const MARK_OPEN = "\uE000";
+const MARK_CLOSE = "\uE001";
+const MARK_RE = /\uE000([A-Za-z0-9_-]+)\uE001/g;
+const EDITOR_STYLE_ID = "seb-editor-style";
+// After these tags the browser moves stray text out of the table, so a code
+// there (often one the CMS replaces with whole table rows) is kept as a comment.
+const TABLE_CONTEXT = new Set(["table", "tbody", "thead", "tfoot", "tr", "/tr", "/td", "/th", "/tbody", "/thead", "/tfoot", "/caption", "/colgroup"]);
+
+const editor = {
+  original: "",
+  isFragment: false,
+  downloadName: "edited-email.html",
+  literals: [],
+  syncTimer: 0,
+  sourceTimer: 0,
+  notes: []
+};
+
+function setMode(next) {
+  mode = next;
+  const editing = mode === "edit";
+  elements.form.classList.toggle("d-none", editing);
+  elements.editCard.classList.toggle("d-none", !editing);
+  elements.previewEyebrow.textContent = editing ? "Visual editor" : "Live preview";
+  elements.previewHeading.textContent = editing ? "Click any text to edit it" : "Generated email";
+  elements.outputEyebrow.textContent = editing ? "Copy/paste output (you can edit this too)" : "Copy/paste output";
+  elements.htmlOutputHeading.textContent = editing ? "Edited HTML" : "Generated HTML";
+  if (!editing) {
+    elements.emailPreview.onload = null;
+    window.clearTimeout(editor.syncTimer);
+    window.clearTimeout(editor.sourceTimer);
+  }
+}
+
+function startEditing(html, sourceName) {
+  editor.original = html;
+  editor.isFragment = !/<html[\s>]/i.test(html);
+  editor.downloadName = sourceName ? sourceName.replace(/(\.html?)?$/i, "-edited.html") : "edited-email.html";
+  setMode("edit");
+  elements.editSource.textContent = sourceName ? `Imported: ${sourceName}` : "Imported email";
+  elements.templateBadge.textContent = "Imported HTML";
+  elements.htmlOutput.value = cleanHtml(html);
+  loadEditor(html);
+  elements.editCard.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/*
+ * Codes the CMS would not fill in, such as <<ORDERNUM>>> or <<<ORDER NUM>>>.
+ * When the name is a known code it is corrected; otherwise it is kept exactly
+ * as typed (the browser would otherwise read it as a tag) and flagged.
+ */
+const NEAR_MISS_RE = /<{2,}\s*[A-Za-z][A-Za-z0-9_ -]*\s*>+|<+\s*[A-Za-z][A-Za-z0-9_ -]*\s*>{2,}/g;
+const LITERAL_RE = /\uE002(\d+)\uE003/g;
+
+function repairBrokenCodes(html) {
+  const fixed = [];
+  const kept = [];
+  const out = html.replace(NEAR_MISS_RE, (m) => {
+    if (/^<<<[A-Za-z0-9_-]+>>>$/.test(m)) return m;
+    const name = m.replace(/[<>\s]/g, "").toUpperCase();
+    if (KNOWN_TOKENS.has(name)) {
+      fixed.push([m, name]);
+      return `<<<${name}>>>`;
+    }
+    kept.push(m);
+    return `\uE002${editor.literals.push(m) - 1}\uE003`;
+  });
+  return { html: out, fixed, kept };
+}
+
+function protectTokens(html) {
+  let tableCodes = 0;
+  let lastTag = "";
+  const scan = /<!--[\s\S]*?-->|<<<([A-Za-z0-9_-]+)>>>|<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g;
+  const out = html.replace(scan, (m, token, slash, tag) => {
+    if (token) {
+      if (TABLE_CONTEXT.has(lastTag)) {
+        tableCodes += 1;
+        return `<!--seb-token:${token}-->`;
+      }
+      return m;
+    }
+    if (tag) lastTag = `${slash}${tag.toLowerCase()}`;
+    return m;
+  });
+  // Every other code (text, attributes, comments, <title>) becomes a marker.
+  return { html: out.replace(TOKEN_RE, (m, name) => MARK_OPEN + name + MARK_CLOSE), tableCodes };
+}
+
+function tokenChip(doc, name) {
+  const chip = doc.createElement("span");
+  chip.className = "seb-token";
+  chip.dataset.cmsToken = name;
+  chip.contentEditable = "false";
+  chip.textContent = `<<<${name}>>>`;
+  return chip;
+}
+
+function wrapTokens(doc) {
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (/[\uE000\uE002]/.test(node.data) && !node.parentElement.closest("style, script, title")) nodes.push(node);
+  }
+  nodes.forEach((node) => {
+    const fragment = doc.createDocumentFragment();
+    node.data.split(/(\uE000[A-Za-z0-9_-]+\uE001|\uE002\d+\uE003)/).forEach((part) => {
+      const token = /^\uE000([A-Za-z0-9_-]+)\uE001$/.exec(part);
+      const literal = /^\uE002(\d+)\uE003$/.exec(part);
+      if (token) fragment.append(tokenChip(doc, token[1]));
+      else if (literal) {
+        const chip = doc.createElement("span");
+        chip.className = "seb-token seb-broken";
+        chip.dataset.literal = literal[1];
+        chip.contentEditable = "false";
+        chip.textContent = editor.literals[Number(literal[1])];
+        fragment.append(chip);
+      } else if (part) fragment.append(doc.createTextNode(part));
+    });
+    node.replaceWith(fragment);
+  });
+}
+
+function serializeDocument(doc) {
+  return Array.from(doc.childNodes).map((node) => {
+    if (node.nodeType === Node.DOCUMENT_TYPE_NODE) {
+      return `<!DOCTYPE ${node.name}${node.publicId ? ` PUBLIC "${node.publicId}"` : ""}${node.systemId ? ` "${node.systemId}"` : ""}>`;
+    }
+    if (node.nodeType === Node.COMMENT_NODE) return `<!--${node.data}-->`;
+    return node.outerHTML || "";
+  }).join("\n");
+}
+
+const EDITOR_CSS = `
+  body[contenteditable] { outline: none; caret-color: #c2410c; }
+  body[contenteditable] :is(p, h1, h2, h3, h4, h5, h6, li, a, td:not(:has(table, p, div, ul, ol, h1, h2, h3, h4))):hover {
+    outline: 1px dashed rgba(194, 65, 12, .55); outline-offset: 2px; cursor: text;
+  }
+  .seb-token { background: #fff3bf !important; color: #6b5300 !important; font-family: monospace !important;
+    font-size: 12px !important; font-weight: normal !important; border-radius: 3px; padding: 0 2px; cursor: default; }
+  .seb-broken { background: #fde2e1 !important; color: #b42318 !important; }
+`;
+
+function loadEditor(rawHtml, { keepScroll = false } = {}) {
+  const fixedEscapes = (rawHtml.match(ESCAPED_TOKEN_RE) || []).length;
+  editor.literals = [];
+  const repaired = repairBrokenCodes(rawHtml.replace(ESCAPED_TOKEN_RE, "<<<$1>>>"));
+  const { html: safe, tableCodes } = protectTokens(repaired.html);
+  editor.notes = [];
+  repaired.fixed.forEach(([typo, name]) => editor.notes.push(["info", `Fixed a mistyped code: <code>${escapeHtml(typo)}</code> is now <code>&lt;&lt;&lt;${name}&gt;&gt;&gt;</code>.`]));
+  repaired.kept.forEach((code) => editor.notes.push(["warn", `<code>${escapeHtml(code)}</code> looks like a mistyped CMS code (shown in red), so the CMS will not fill it in. Codes need exactly three <code>&lt;</code>, three <code>&gt;</code> and no spaces; fix it in the HTML box.`]));
+  if (fixedEscapes) editor.notes.push(["info", `${fixedEscapes} code${fixedEscapes === 1 ? " was" : "s were"} saved as escaped text (<code>&amp;lt;&amp;lt;&amp;lt;</code>), which the CMS would print instead of filling in. The output fixes ${fixedEscapes === 1 ? "it" : "them"}.`]);
+  if (tableCodes) editor.notes.push(["info", `${tableCodes} code${tableCodes === 1 ? " sits" : "s sit"} between table rows (usually item lists the CMS fills in). ${tableCodes === 1 ? "It is" : "They are"} kept exactly where ${tableCodes === 1 ? "it is" : "they are"} but not shown in the preview.`]);
+
+  const doc = new DOMParser().parseFromString(safe, "text/html");
+  wrapTokens(doc);
+  const style = doc.createElement("style");
+  style.id = EDITOR_STYLE_ID;
+  style.textContent = EDITOR_CSS;
+  doc.head.append(style);
+  doc.body.setAttribute("contenteditable", "true");
+
+  const frame = elements.emailPreview;
+  const scrollY = keepScroll && frame.contentWindow ? frame.contentWindow.scrollY : 0;
+  frame.onload = () => {
+    const frameDoc = frame.contentDocument;
+    if (!frameDoc || mode !== "edit") return;
+    frameDoc.execCommand("styleWithCSS", false, false);
+    frameDoc.addEventListener("input", scheduleEditorSync);
+    frameDoc.addEventListener("paste", (event) => {
+      const text = event.clipboardData && event.clipboardData.getData("text/plain");
+      if (text == null) return;
+      event.preventDefault();
+      frameDoc.execCommand("insertText", false, text);
+    });
+    if (scrollY) frame.contentWindow.scrollTo(0, scrollY);
+    populateTokenSelect();
+    renderChecks();
+  };
+  frame.srcdoc = serializeDocument(doc);
+}
+
+// The editor's current content as clean, email-ready HTML.
+function exportEditor() {
+  const frameDoc = elements.emailPreview.contentDocument;
+  if (!frameDoc || !frameDoc.body) return elements.htmlOutput.value;
+  const doc = frameDoc.cloneNode(true);
+  const style = doc.getElementById(EDITOR_STYLE_ID);
+  if (style) style.remove();
+  doc.body.removeAttribute("contenteditable");
+  doc.querySelectorAll("[data-cms-token]").forEach((chip) => {
+    chip.replaceWith(doc.createTextNode(MARK_OPEN + chip.dataset.cmsToken + MARK_CLOSE));
+  });
+  doc.querySelectorAll("[data-literal]").forEach((chip) => {
+    chip.replaceWith(doc.createTextNode(`\uE002${chip.dataset.literal}\uE003`));
+  });
+  return cleanHtml(editor.isFragment ? doc.body.innerHTML : serializeDocument(doc));
+}
+
+function cleanHtml(html) {
+  return html
+    .replace(MARK_RE, "<<<$1>>>")
+    .replace(LITERAL_RE, (m, i) => editor.literals[Number(i)] ?? "")
+    .replace(/<!--seb-token:([A-Za-z0-9_-]+)-->/g, "<<<$1>>>")
+    .replace(ESCAPED_TOKEN_RE, "<<<$1>>>")
+    // Saved builder data would no longer match hand-edited HTML.
+    .replace(DATA_COMMENT_RE, "")
+    // Special characters as entities, so the CMS cannot garble them.
+    .replace(/[^\x00-\x7f]/gu, (c) => (c === "\u00a0" ? "&nbsp;" : `&#${c.codePointAt(0)};`));
+}
+
+function scheduleEditorSync() {
+  window.clearTimeout(editor.syncTimer);
+  editor.syncTimer = window.setTimeout(syncEditorOutput, 250);
+}
+
+function syncEditorOutput() {
+  window.clearTimeout(editor.syncTimer);
+  if (mode !== "edit") return;
+  elements.htmlOutput.value = exportEditor();
+  renderChecks();
+}
+
+// Typing in the HTML box reloads the preview after a short pause.
+function onSourceEdited() {
+  if (mode !== "edit") return;
+  window.clearTimeout(editor.sourceTimer);
+  editor.sourceTimer = window.setTimeout(() => loadEditor(elements.htmlOutput.value, { keepScroll: true }), 700);
+}
+
+function renderChecks() {
+  const html = elements.htmlOutput.value;
+  const frameDoc = elements.emailPreview.contentDocument;
+  const items = [...editor.notes];
+
+  const counts = {};
+  for (const m of html.matchAll(TOKEN_RE)) counts[m[1]] = (counts[m[1]] || 0) + 1;
+  const names = Object.keys(counts).sort();
+  items.push(names.length
+    ? ["ok", `${names.length} CMS code${names.length === 1 ? "" : "s"}: ${names.map((n) => `<code>${n}</code>${counts[n] > 1 ? ` ×${counts[n]}` : ""}`).join(", ")}`]
+    : ["info", "No CMS codes found."]);
+  const originalNames = new Set([...cleanHtml(editor.original).matchAll(TOKEN_RE)].map((m) => m[1]));
+  const removed = [...originalNames].filter((n) => !counts[n]);
+  if (removed.length) items.push(["warn", `Removed since import: ${removed.map((n) => `<code>${n}</code>`).join(", ")}`]);
+
+  if (frameDoc && frameDoc.body) {
+    frameDoc.querySelectorAll("a").forEach((a) => {
+      const href = (a.getAttribute("href") || "").trim();
+      const label = escapeHtml((a.textContent || "").trim().slice(0, 60) || "(no text)");
+      if (!href || href === "#" || /^javascript:/i.test(href)) items.push(["warn", `Link “${label}” does not go anywhere.`]);
+      else if (/^http:\/\//i.test(href)) items.push(["warn", `Link “${label}” uses http://. Use https:// if the site supports it.`]);
+    });
+    frameDoc.querySelectorAll("img").forEach((img) => {
+      const src = escapeHtml((img.getAttribute("src") || "").split("/").pop().slice(0, 60));
+      if (!img.hasAttribute("alt")) items.push(["warn", `Image <code>${src}</code> has no alt text.`]);
+      if (/^http:\/\//i.test(img.getAttribute("src") || "")) items.push(["warn", `Image <code>${src}</code> uses http://, which some email clients block.`]);
+    });
+  }
+
+  const kb = new Blob([html]).size / 1024;
+  items.push(kb > 90
+    ? ["warn", `HTML is ${kb.toFixed(0)} KB. Gmail cuts off emails over about 102 KB, and item lists add more.`]
+    : ["ok", `HTML size: ${kb.toFixed(1)} KB.`]);
+  items.push(cleanHtml(editor.original) === html ? ["info", "No changes yet."] : ["ok", "Edited since import. Copy or download the HTML when you are done."]);
+
+  const icons = { ok: "fa-circle-check", warn: "fa-triangle-exclamation", info: "fa-circle-info" };
+  elements.checkList.innerHTML = items.map(([kind, text]) => `<li><i class="fa-solid ${icons[kind]}" aria-hidden="true"></i><span>${text}</span></li>`).join("");
+}
+
+/* ---------- Editor toolbar ---------- */
+
+// Every <<<CODE>>> used by the templates, plus any in the imported email.
+const KNOWN_TOKENS = (() => {
+  const names = new Set();
+  EMAIL_TEMPLATES.forEach((template) => {
+    const form = { includeAlert: false, alertHeadline: "", alertMessage: "", alertStart: "", alertEnd: "" };
+    template.fields.forEach((field) => { form[field.key] = field.value; });
+    if (template.rentalTerm) applyRentalTerm(form);
+    const text = template.body(form).join("") + Object.values(form).join(" ");
+    for (const m of text.matchAll(TOKEN_RE)) names.add(m[1]);
+  });
+  return names;
+})();
+
+function populateTokenSelect() {
+  const names = new Set(KNOWN_TOKENS);
+  for (const m of elements.htmlOutput.value.matchAll(TOKEN_RE)) names.add(m[1]);
+  const first = new Option("Insert CMS code…", "");
+  elements.insertToken.replaceChildren(first, ...[...names].sort().map((n) => new Option(`<<<${n}>>>`, n)));
+}
+
+// The editor document with the cursor inside its body, or null.
+function editorSelection() {
+  const frameDoc = elements.emailPreview.contentDocument;
+  const selection = frameDoc && frameDoc.getSelection();
+  if (!selection || !selection.rangeCount || !frameDoc.body.contains(selection.anchorNode)) return null;
+  return { doc: frameDoc, selection };
+}
+
+function runEditorCommand(command) {
+  const frame = elements.emailPreview;
+  const frameDoc = frame.contentDocument;
+  if (!frameDoc || mode !== "edit") return;
+  frame.contentWindow.focus();
+
+  if (command === "undo" || command === "redo") {
+    frameDoc.execCommand(command);
+    scheduleEditorSync();
+    return;
+  }
+  const current = editorSelection();
+  if (!current) {
+    showStatus("Click in the email preview first, then use the toolbar.", { error: true });
+    return;
+  }
+  const { selection } = current;
+  const anchorNode = selection.anchorNode.nodeType === 1 ? selection.anchorNode : selection.anchorNode.parentElement;
+  const existingLink = anchorNode && anchorNode.closest("a");
+
+  if (command === "link") {
+    const href = window.prompt("Link address (https://… or mailto:…). Leave empty to remove the link.", existingLink ? existingLink.getAttribute("href") : "https://");
+    if (href === null) return;
+    const url = href.trim();
+    if (!url || url === "https://") {
+      if (existingLink) existingLink.replaceWith(...existingLink.childNodes);
+    } else if (existingLink) {
+      existingLink.setAttribute("href", url);
+    } else if (selection.isCollapsed) {
+      showStatus("Select the words to link first.", { error: true });
+      return;
+    } else {
+      frameDoc.execCommand("createLink", false, "seb-new-link");
+      frameDoc.querySelectorAll('a[href="seb-new-link"]').forEach((a) => {
+        a.setAttribute("href", url);
+        if (!a.getAttribute("style")) a.setAttribute("style", `color:${BRAND.green}; text-decoration:underline;`);
+      });
+    }
+  } else if (command === "unlink") {
+    if (existingLink && selection.isCollapsed) existingLink.replaceWith(...existingLink.childNodes);
+    else frameDoc.execCommand("unlink");
+  } else {
+    frameDoc.execCommand(command);
+  }
+  scheduleEditorSync();
+}
+
+function insertTokenAtCursor() {
+  const name = elements.insertToken.value;
+  elements.insertToken.value = "";
+  if (!name) return;
+  const current = editorSelection();
+  if (!current) {
+    showStatus("Click in the email preview where the code should go, then pick it again.", { error: true });
+    return;
+  }
+  elements.emailPreview.contentWindow.focus();
+  current.doc.execCommand("insertHTML", false, tokenChip(current.doc, name).outerHTML);
+  scheduleEditorSync();
+}
+
+function revertEdits() {
+  if (elements.htmlOutput.value !== cleanHtml(editor.original) && !window.confirm("Undo every change since you imported this email?")) return;
+  elements.htmlOutput.value = cleanHtml(editor.original);
+  loadEditor(editor.original);
+  showStatus("Back to the email as imported.");
+}
+
+function leaveEditor() {
+  if (elements.htmlOutput.value !== cleanHtml(editor.original) && !window.confirm("Leave the visual editor? Copy or download your edited HTML first if you need it.")) return;
+  loadTemplateDefaults();
 }
 
 function bindEvents() {
@@ -953,8 +1447,26 @@ function bindEvents() {
     updateOutput();
   });
   elements.resetButton.addEventListener("click", loadTemplateDefaults);
-  elements.copyButton.addEventListener("click", copyHtml);
-  elements.downloadButton.addEventListener("click", downloadHtml);
+  document.querySelectorAll('[data-action="copy"]').forEach((button) => button.addEventListener("click", copyHtml));
+  document.querySelectorAll('[data-action="download"]').forEach((button) => button.addEventListener("click", downloadHtml));
+  elements.importButton.addEventListener("click", () => importHtml(elements.importInput.value));
+  elements.importFile.addEventListener("change", async () => {
+    const file = elements.importFile.files[0];
+    if (!file) return;
+    const text = await file.text();
+    elements.importInput.value = text;
+    elements.importFile.value = "";
+    importHtml(text, file.name);
+  });
+  elements.backToBuilderButton.addEventListener("click", leaveEditor);
+  elements.revertButton.addEventListener("click", revertEdits);
+  elements.insertToken.addEventListener("change", insertTokenAtCursor);
+  elements.htmlOutput.addEventListener("input", onSourceEdited);
+  document.querySelectorAll("[data-command]").forEach((button) => {
+    // Keep the cursor in the email while clicking toolbar buttons.
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () => runEditorCommand(button.dataset.command));
+  });
   elements.selectHtmlButton.addEventListener("click", () => {
     elements.htmlOutput.focus();
     elements.htmlOutput.select();
