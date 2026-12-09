@@ -65,7 +65,13 @@ function escapeHtml(value = "") {
 }
 
 // Escape typed text but keep CMS tokens such as <<<ORDERNUM>>> intact.
+// While reading an imported email (see recoverFromHtml), field values are
+// stand-in markers that must reach the HTML unchanged.
+const SENTINEL_RE = /^\uE100\d+\uE101$/;
+const isSentinel = (value) => typeof value === "string" && SENTINEL_RE.test(value);
+
 function safeText(value = "") {
+  if (isSentinel(value)) return value;
   return escapeHtml(value).replace(/&lt;&lt;&lt;([A-Za-z0-9_-]+)&gt;&gt;&gt;/g, "<<<$1>>>");
 }
 
@@ -75,6 +81,7 @@ function link(href, text) {
 
 // One line of field text: escape, then links and **bold**.
 function inline(value) {
+  if (isSentinel(value)) return value;
   const saved = [];
   const keep = (html) => `\u0000${saved.push(html) - 1}\u0000`;
   let out = safeText(value);
@@ -87,6 +94,7 @@ function inline(value) {
 
 // Multi-line field text: paragraphs (blank line) and "- " bullet lists.
 function rich(value = "", size = 16, color = BRAND.text) {
+  if (isSentinel(value)) return value;
   const lineHeight = Math.round(size * 1.5);
   const textStyle = `${FONT} font-size:${size}px; line-height:${lineHeight}px; color:${color};`;
   const groups = [];
@@ -1010,12 +1018,14 @@ function importHtml(rawHtml, sourceName = "") {
 
   // Made with this builder: reopen it in the form.
   const match = DATA_COMMENT_RE.exec(html);
+  let data = null;
   if (match) {
-    const restored = restoreBuilderData(match[1]);
-    if (restored) {
-      showStatus(restored, { target, duration: 8000 });
-      return;
-    }
+    try { data = JSON.parse(match[1].trim()); } catch (error) { data = null; }
+  }
+  const restored = (data && restoreBuilderData(data)) || restoreRecovered(html);
+  if (restored) {
+    showStatus(restored, { target, duration: 12000 });
+    return;
   }
 
   if (!/<\/?(html|body|table|td|p|div|span|a|h[1-6])\b/i.test(html)) {
@@ -1027,13 +1037,7 @@ function importHtml(rawHtml, sourceName = "") {
 }
 
 // Returns a status message, or "" when the saved data could not be used.
-function restoreBuilderData(json) {
-  let data;
-  try {
-    data = JSON.parse(json.trim());
-  } catch (error) {
-    return "";
-  }
+function restoreBuilderData(data, note = "") {
   const template = EMAIL_TEMPLATES.find((t) => t.id === data.template);
   if (!template || !data.fields) return "";
 
@@ -1054,7 +1058,208 @@ function restoreBuilderData(json) {
   elements.alertFields.classList.toggle("d-none", !elements.includeAlert.checked);
   updateOutput();
   elements.form.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (note) return note.replace("{name}", template.name);
   return `Reopened your ${template.name} email in the form with its saved wording.${missing ? ` ${missing} newer field${missing === 1 ? "" : "s"} use the default wording; check ${missing === 1 ? "it" : "them"} before copying.` : ""}`;
+}
+
+/* ---------- Reading the wording back out of builder HTML ----------
+ * Emails made with the builder before it saved its data comment are read
+ * back by building each template with a stand-in marker in every field.
+ * The HTML between the markers is fixed for that template, so finding those
+ * fixed pieces in the pasted email leaves exactly each field's HTML, which
+ * is turned back into field text (**bold**, "- " bullets, [links](...)).
+ * Empty fields drop whole blocks, so a few patterns of empty fields are
+ * tried. The result is checked by rebuilding the email and comparing.
+ */
+
+// Whitespace between tags and runs of spaces are ignored when comparing.
+function normalizeHtml(html) {
+  // Codes look like tags to these patterns, so they are set aside first.
+  return String(html).replace(DATA_COMMENT_RE, "").replace(TOKEN_RE, "\uE102$1\uE103")
+    .replace(/\s+/g, " ").replace(/>\s+</g, "><").replace(/\s+>/g, ">").trim()
+    .replace(/\uE102([A-Za-z0-9_-]+)\uE103/g, "<<<$1>>>");
+}
+
+function buildWithValues(template, values) {
+  const form = { includeAlert: false, alertHeadline: "", alertMessage: "", alertStart: "", alertEnd: "", ...values };
+  if (template.rentalTerm) applyRentalTerm(form);
+  return emailShell(template, form, template.body(form).filter(Boolean));
+}
+
+// filled: keys that hold text. Returns { captured } on a full match, or
+// { reached } with how far into the email the match got.
+function matchTemplate(template, target, filled, includeAlert) {
+  const keys = [...filled, ...(includeAlert ? ["alertHeadline", "alertMessage"] : [])];
+  const values = {};
+  template.fields.forEach((field) => { values[field.key] = field.type === "date" ? field.value : ""; });
+  keys.forEach((key, i) => { values[key] = `\uE100${i}\uE101`; });
+  values.includeAlert = includeAlert;
+  // Spacing around a field depends on its content, so it is matched loosely.
+  const pattern = normalizeHtml(buildWithValues(template, values)).replace(/\s*(\uE100\d+\uE101)\s*/g, "$1");
+
+  const parts = pattern.split(/\uE100(\d+)\uE101/);
+  if (!target.startsWith(parts[0])) {
+    let same = 0;
+    while (same < parts[0].length && target[same] === parts[0][same]) same += 1;
+    return { reached: same };
+  }
+  let pos = parts[0].length;
+  const captured = {};
+  for (let i = 1; i < parts.length; i += 2) {
+    const key = keys[Number(parts[i])];
+    const literal = parts[i + 1];
+    const end = literal ? target.indexOf(literal, pos) : target.length;
+    if (end < 0) return { reached: pos };
+    const html = target.slice(pos, end).trim();
+    // Field text never holds layout, so a match that skipped over a block is wrong.
+    if (/<(table|tr|td|h[1-3])\b/i.test(html.replace(TOKEN_RE, ""))) return { reached: pos };
+    if (key in captured && captured[key] !== html) return { reached: pos };
+    captured[key] = html;
+    pos = end + literal.length;
+  }
+  if (pos !== target.length) return { reached: pos };
+  return { captured };
+}
+
+// Which fields are filled in is not known, so start from the template's
+// defaults and keep switching the one field (or the alert) that lets the
+// match get furthest into the email.
+function searchTemplate(template, target) {
+  const keys = template.fields.filter((f) => f.type !== "date" && !["semester", "lateFee"].includes(f.key)).map((f) => f.key);
+  let filled = new Set(keys.filter((key) => has(template.fields.find((f) => f.key === key).value)));
+  let includeAlert = false;
+  let best = matchTemplate(template, target, [...filled], includeAlert);
+  const bodyStart = target.indexOf("<body");
+  const options = [...keys, "alert"];
+  const attempt = (switches) => {
+    const tryFilled = new Set(filled);
+    let tryAlert = includeAlert;
+    switches.forEach((key) => {
+      if (key === "alert") tryAlert = !tryAlert;
+      else if (tryFilled.has(key)) tryFilled.delete(key);
+      else tryFilled.add(key);
+    });
+    const result = matchTemplate(template, target, keys.filter((k) => tryFilled.has(k)), tryAlert);
+    return { score: result.captured ? Infinity : result.reached, result, filled: tryFilled, includeAlert: tryAlert };
+  };
+  for (let step = 0; step < 12 && !best.captured; step += 1) {
+    let next = null;
+    const consider = (candidate) => { if (!next || candidate.score > next.score) next = candidate; };
+    options.forEach((key) => consider(attempt([key])));
+    // Two changes can be needed together (a box removed and another added
+    // in the same spot). Only worth trying once the email's body matches.
+    if (next.score <= best.reached && best.reached > bodyStart) {
+      options.forEach((a, i) => options.slice(i + 1).forEach((b) => consider(attempt([a, b]))));
+    }
+    if (next.score <= best.reached) break;
+    ({ filled, includeAlert } = next);
+    best = next.result;
+  }
+  return best.captured ? { captured: best.captured, includeAlert } : null;
+}
+
+// Field HTML (from rich() or inline()) back to the text typed in the form.
+function htmlToFieldText(html) {
+  const doc = new DOMParser().parseFromString(`<body>${html.replace(TOKEN_RE, (m, n) => MARK_OPEN + n + MARK_CLOSE)}</body>`, "text/html");
+  const inlineText = (node) => Array.from(node.childNodes).map((child) => {
+    if (child.nodeType === Node.TEXT_NODE) return child.data;
+    if (child.nodeType !== Node.ELEMENT_NODE) return "";
+    const tag = child.tagName;
+    const inner = inlineText(child);
+    if (tag === "BR") return "\n";
+    if (tag === "STRONG" || tag === "B") return `**${inner}**`;
+    if (tag === "A") {
+      const href = child.getAttribute("href") || "";
+      if (href === inner || href === `mailto:${inner}`) return inner;
+      return `[${inner}](${href})`;
+    }
+    return inner;
+  }).join("");
+  const blocks = Array.from(doc.body.childNodes).filter((n) => n.nodeType === Node.ELEMENT_NODE || n.data.trim());
+  const isRich = blocks.length && blocks.every((n) => n.tagName === "P" || n.tagName === "UL");
+  const text = isRich
+    ? blocks.map((n, i) => {
+      const text = n.tagName === "UL" ? Array.from(n.children).map((li) => `- ${inlineText(li)}`).join("\n") : inlineText(n);
+      // A list right after a paragraph usually has no blank line before it.
+      return (i === 0 ? "" : n.tagName === "UL" && blocks[i - 1].tagName === "P" ? "\n" : "\n\n") + text;
+    }).join("")
+    : inlineText(doc.body);
+  return text.trim().replace(MARK_RE, "<<<$1>>>").replace(/\u00a0/g, " ");
+}
+
+// Rental emails: put {semester}, {dueDate}... back and fill the term fields.
+function recoverRentalTerm(template, fields) {
+  const names = ["semester", "dueDate", "dueDateShort", "lateFeeDate", "lateFee", "chargeDate"];
+  const found = {};
+  template.fields.forEach((field) => {
+    if (!/\{(semester|dueDate|dueDateShort|lateFeeDate|lateFee|chargeDate)\}/.test(field.value) || typeof fields[field.key] !== "string") return;
+    const order = [];
+    const source = field.value.split(/\{(semester|dueDate|dueDateShort|lateFeeDate|lateFee|chargeDate)\}/).map((part, i) => {
+      if (i % 2) { order.push(part); return "(.+?)"; }
+      return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }).join("");
+    const m = new RegExp(`^${source}$`, "s").exec(fields[field.key]);
+    if (m) order.forEach((name, i) => { if (!found[name]) found[name] = m[i + 1]; });
+  });
+  if (!found.semester && !found.dueDate && !found.dueDateShort) return;
+  const toIso = (text) => {
+    const date = new Date(String(text).replace(/^[A-Za-z]+,\s*/, ""));
+    if (Number.isNaN(date.getTime())) return "";
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  if (found.semester) fields.semester = found.semester;
+  if (found.lateFee) fields.lateFee = found.lateFee;
+  const due = toIso(found.dueDate || found.dueDateShort);
+  if (due) fields.dueDate = due;
+  if (found.lateFeeDate && toIso(found.lateFeeDate)) fields.lateFeeDate = toIso(found.lateFeeDate);
+  if (found.chargeDate && toIso(found.chargeDate)) fields.chargeDate = toIso(found.chargeDate);
+  // Longest first, so "Friday, August 7, 2026" is replaced before "August 7, 2026".
+  const replacements = names.filter((n) => found[n]).map((n) => [found[n], `{${n}}`]).sort((a, b) => b[0].length - a[0].length);
+  template.fields.forEach((field) => {
+    if (field.type === "date" || ["semester", "lateFee"].includes(field.key) || typeof fields[field.key] !== "string") return;
+    replacements.forEach(([value, placeholder]) => { fields[field.key] = fields[field.key].split(value).join(placeholder); });
+  });
+}
+
+function recoverFromHtml(html) {
+  const target = normalizeHtml(html.replace(ESCAPED_TOKEN_RE, "<<<$1>>>"));
+  const titleMatch = /<title>([\s\S]*?)<\/title>/i.exec(html);
+  const title = titleMatch ? titleMatch[1].trim() : "";
+  const candidates = EMAIL_TEMPLATES.filter((t) => !title || safeText(t.title) === title);
+
+  for (const template of candidates) {
+    {
+      {
+        const result = searchTemplate(template, target);
+        if (!result) continue;
+        const { includeAlert } = result;
+        const fields = {};
+        template.fields.forEach((field) => { fields[field.key] = field.type === "date" || ["semester", "lateFee"].includes(field.key) ? field.value : ""; });
+        Object.entries(result.captured).forEach(([key, fieldHtml]) => { fields[key] = htmlToFieldText(fieldHtml); });
+        if (template.rentalTerm) recoverRentalTerm(template, fields);
+        const alert = {
+          includeAlert,
+          alertHeadline: includeAlert ? fields.alertHeadline : DEFAULT_ALERT.headline,
+          alertMessage: includeAlert ? fields.alertMessage : DEFAULT_ALERT.message,
+          alertStart: "",
+          alertEnd: ""
+        };
+        delete fields.alertHeadline;
+        delete fields.alertMessage;
+        const exact = normalizeHtml(buildWithValues(template, { ...alert, ...fields })) === target;
+        return { data: { template: template.id, fields, alert }, exact };
+      }
+    }
+  }
+  return null;
+}
+
+function restoreRecovered(html) {
+  const recovered = recoverFromHtml(html);
+  if (!recovered) return "";
+  return restoreBuilderData(recovered.data, recovered.exact
+    ? "Reopened your {name} email in the form with its current wording. Edit the fields, then copy the new HTML."
+    : "Reopened your {name} email in the form. A few details may not have come through exactly, so compare the preview with the CMS before copying.");
 }
 
 /* ---------- Visual editor for imported HTML ----------
