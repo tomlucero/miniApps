@@ -132,3 +132,102 @@
     min-height: 560px;
   }
 }
+
+/* ---------- Import and visual editor ---------- */
+
+.import-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.import-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.import-title,
+.checks-title {
+  color: var(--suite-ink);
+  font-size: 1.15rem;
+  font-weight: 780;
+}
+
+.checks-title {
+  margin-bottom: 8px;
+  font-size: 1rem;
+}
+
+.import-chevron {
+  color: var(--suite-muted);
+  transition: transform .15s ease;
+}
+
+.import-details[open] .import-chevron {
+  transform: rotate(180deg);
+}
+
+.import-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: .8rem;
+}
+
+.form-status.is-error:not(:empty) {
+  color: var(--suite-danger);
+  background: var(--suite-danger-soft);
+  border-color: #f4c7c3;
+}
+
+.edit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  background: var(--suite-soft);
+  border: 1px solid var(--suite-line);
+  border-radius: var(--suite-radius);
+}
+
+.token-select {
+  width: auto;
+  min-width: 190px;
+  flex: 1 1 190px;
+}
+
+.token-sample {
+  padding: 0 3px;
+  color: #6b5300;
+  background: #fff3bf;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: .78rem;
+}
+
+.check-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: .88rem;
+}
+
+.check-list li {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--suite-line);
+}
+
+.check-list li:last-child {
+  border-bottom: 0;
+}
+
+.check-list .fa-circle-check { color: var(--suite-success); margin-top: 3px; }
+.check-list .fa-triangle-exclamation { color: #b45309; margin-top: 3px; }
+.check-list .fa-circle-info { color: var(--suite-muted); margin-top: 3px; }
+
+.check-list code {
+  word-break: break-all;
+}

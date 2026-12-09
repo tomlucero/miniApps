@@ -10,7 +10,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <script src="https://kit.fontawesome.com/b65fbcdd34.js" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="../shared-theme.css?v=20260621-1">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261209-1">
 </head>
 <body>
   <header class="suite-hero">
@@ -30,6 +30,69 @@
     <div class="container">
       <div class="row g-4 align-items-start">
         <div class="col-xl-5">
+          <section class="card builder-card mb-4" aria-labelledby="importHeading">
+            <div class="card-body p-4">
+              <details class="import-details" id="importDetails">
+                <summary>
+                  <span>
+                    <span class="suite-eyebrow d-block">Already have an email?</span>
+                    <span class="import-title" id="importHeading">Import existing HTML</span>
+                  </span>
+                  <i class="fa-solid fa-chevron-down import-chevron" aria-hidden="true"></i>
+                </summary>
+                <p class="form-text mt-3 mb-3">Paste the HTML from the CMS, or choose a saved <code>.html</code> file. Emails made with this builder reopen in the form with their wording. Any other email opens in the visual editor, where you click text in the preview to change it.</p>
+                <label class="visually-hidden" for="importInput">Email HTML to import</label>
+                <textarea class="form-control import-input" id="importInput" rows="5" spellcheck="false" placeholder="Paste the email HTML here"></textarea>
+                <div class="action-row mt-3">
+                  <button class="btn btn-primary" id="importButton" type="button"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Import</button>
+                  <label class="btn btn-outline-secondary mb-0" for="importFile"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Choose .html file</label>
+                  <input class="visually-hidden" id="importFile" type="file" accept=".html,.htm,text/html">
+                </div>
+                <div class="form-status mt-3" id="importStatus" role="status" aria-live="polite"></div>
+              </details>
+            </div>
+          </section>
+
+          <section class="card builder-card d-none" id="editCard" aria-labelledby="editHeading">
+            <div class="card-body p-4">
+              <div class="panel-title mb-3">
+                <div>
+                  <p class="suite-eyebrow" id="editSource">Imported email</p>
+                  <h2 id="editHeading">Edit existing HTML</h2>
+                </div>
+                <button class="btn btn-outline-secondary btn-sm" id="backToBuilderButton" type="button">Back to templates</button>
+              </div>
+
+              <p class="form-text mb-3">Click any text in the preview to edit it. <span class="token-sample">&lt;&lt;&lt;CODES&gt;&gt;&gt;</span> are filled in by the CMS and can be moved or deleted but not typed over. Pasted text comes in as plain text. You can also change the HTML source under the preview.</p>
+
+              <div class="edit-toolbar" role="toolbar" aria-label="Text formatting">
+                <div class="btn-group btn-group-sm" role="group">
+                  <button class="btn btn-outline-secondary" type="button" data-command="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i class="fa-solid fa-bold" aria-hidden="true"></i></button>
+                  <button class="btn btn-outline-secondary" type="button" data-command="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i class="fa-solid fa-italic" aria-hidden="true"></i></button>
+                  <button class="btn btn-outline-secondary" type="button" data-command="link" title="Add or change a link" aria-label="Add or change a link"><i class="fa-solid fa-link" aria-hidden="true"></i></button>
+                  <button class="btn btn-outline-secondary" type="button" data-command="unlink" title="Remove link" aria-label="Remove link"><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>
+                </div>
+                <div class="btn-group btn-group-sm" role="group">
+                  <button class="btn btn-outline-secondary" type="button" data-command="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
+                  <button class="btn btn-outline-secondary" type="button" data-command="redo" title="Redo" aria-label="Redo"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
+                </div>
+                <label class="visually-hidden" for="insertToken">Insert a CMS code</label>
+                <select class="form-select form-select-sm token-select" id="insertToken"></select>
+              </div>
+
+              <h3 class="checks-title mt-4">Checks</h3>
+              <ul class="check-list" id="checkList"></ul>
+
+              <div class="form-status mt-3" id="editStatus" role="status" aria-live="polite"></div>
+
+              <div class="action-row mt-4">
+                <button class="btn btn-primary" type="button" data-action="copy"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy HTML</button>
+                <button class="btn btn-outline-secondary" type="button" data-action="download"><i class="fa-solid fa-file-code" aria-hidden="true"></i> Download HTML</button>
+                <button class="btn btn-outline-secondary" id="revertButton" type="button"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Undo all changes</button>
+              </div>
+            </div>
+          </section>
+
           <form class="card builder-card" id="emailForm" novalidate>
             <div class="card-body p-4">
               <div class="panel-title mb-4">
@@ -82,8 +145,8 @@
               <div class="form-status mt-3" id="formStatus" role="status" aria-live="polite"></div>
 
               <div class="action-row mt-4">
-                <button class="btn btn-primary" id="copyButton" type="button"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy HTML</button>
-                <button class="btn btn-outline-secondary" id="downloadButton" type="button"><i class="fa-solid fa-file-code" aria-hidden="true"></i> Download HTML</button>
+                <button class="btn btn-primary" id="copyButton" type="button" data-action="copy"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy HTML</button>
+                <button class="btn btn-outline-secondary" id="downloadButton" type="button" data-action="download"><i class="fa-solid fa-file-code" aria-hidden="true"></i> Download HTML</button>
               </div>
             </div>
           </form>
@@ -93,20 +156,20 @@
           <section class="card preview-card" aria-labelledby="previewHeading">
             <div class="preview-card-head">
               <div>
-                <p class="suite-eyebrow">Live preview</p>
+                <p class="suite-eyebrow" id="previewEyebrow">Live preview</p>
                 <h2 id="previewHeading">Generated email</h2>
               </div>
               <span class="template-badge" id="templateBadge">Order Confirmation Email</span>
             </div>
             <div class="preview-frame-wrap">
-              <iframe id="emailPreview" title="Generated email preview"></iframe>
+              <iframe id="emailPreview" title="Email preview" sandbox="allow-same-origin"></iframe>
             </div>
           </section>
 
           <section class="card output-card mt-4" aria-labelledby="htmlOutputHeading">
             <div class="preview-card-head">
               <div>
-                <p class="suite-eyebrow">Copy/paste output</p>
+                <p class="suite-eyebrow" id="outputEyebrow">Copy/paste output</p>
                 <h2 id="htmlOutputHeading">Generated HTML</h2>
               </div>
               <button class="btn btn-outline-secondary btn-sm" id="selectHtmlButton" type="button">Select all</button>
@@ -118,6 +181,6 @@
     </div>
   </main>
 
-  <script src="script.js?v=20261113-5"></script>
+  <script src="script.js?v=20261209-1"></script>
 </body>
 </html>
