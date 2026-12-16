@@ -17,3 +17,15 @@ body { background: var(--paper); color:#17211a; }
 .required::after { content:" *"; color:#b42318; }
 .deadline-box { background:#f8faf8; border:1px solid #dce5de; border-radius:.75rem; }
 @media (min-width: 992px) { .outputs-column { position:sticky; top:1.25rem; align-self:flex-start; } }
+.rich-toolbar { display:flex; gap:.25rem; padding:.3rem; background:#f1f5f2; border:1px solid #dee2e6; border-bottom:0; border-radius:.375rem .375rem 0 0; }
+.rich-toolbar .btn { min-width:2.25rem; color:var(--csu-green); border:1px solid transparent; line-height:1.2; }
+.rich-toolbar .btn:hover,.rich-toolbar .btn:focus-visible { background:#fff; border-color:#9fb2a4; }
+.rich-toolbar .btn.active { background:var(--csu-green); border-color:var(--csu-green); color:#fff; }
+.rich-input { border-top-left-radius:0; border-top-right-radius:0; min-height:calc(var(--rich-rows,3) * 1.5em + .75rem + 2px); max-height:22rem; overflow-y:auto; white-space:pre-wrap; cursor:text; }
+.rich-input.is-empty::before { content:attr(data-placeholder); color:#6c757d; pointer-events:none; }
+.rich-input ul { margin:0; padding-left:1.5rem; }
+.rich-input p { margin:0; }
+.output-text.email div { margin:0 0 1em; }
+.output-text.email div:last-child { margin-bottom:0; }
+.output-text.email ul { margin:0; padding-left:1.5rem; }
+.output-text.email { white-space:normal; }

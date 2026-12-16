@@ -60,6 +60,172 @@
     savedTemplates = {};
   }
 
+  /* ---------- Formatted text boxes (bold, italics, bullets) ----------
+   * "Hours during break" and the custom note are small editors. Their content
+   * is reduced to a safe set of tags: <strong>, <em>, <ul>/<li>, and line breaks
+   * written as "\n". The email is built as text with a marker where each box
+   * goes; the marker becomes formatted HTML for the preview and the Copy
+   * button, and plain text (bullets as "•") everywhere else.
+   */
+  const RICH_IDS = ['breakHours', 'customNote'];
+  const richMarker = id => `\uE000${id}\uE000`;
+
+  function escapeHtml(value) {
+    return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function richToHtml(root) {
+    let out = '';
+    const endLine = () => { if (out && !out.endsWith('\n')) out += '\n'; };
+    const walk = node => {
+      node.childNodes.forEach(child => {
+        if (child.nodeType === Node.TEXT_NODE) {
+          out += escapeHtml(child.data.replace(/\u00a0/g, ' '));
+          return;
+        }
+        if (child.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = child.tagName;
+        const weight = child.style && child.style.fontWeight;
+        if (tag === 'BR') { out += '\n'; return; }
+        if (tag === 'B' || tag === 'STRONG' || weight === 'bold' || Number(weight) >= 600) {
+          out += '<strong>'; walk(child); out += '</strong>'; return;
+        }
+        if (tag === 'I' || tag === 'EM' || (child.style && child.style.fontStyle === 'italic')) {
+          out += '<em>'; walk(child); out += '</em>'; return;
+        }
+        if (tag === 'UL' || tag === 'OL') {
+          endLine();
+          out += '<ul>';
+          child.childNodes.forEach(li => {
+            if (li.nodeType !== Node.ELEMENT_NODE) return;
+            const start = out.length;
+            out += '<li>';
+            walk(li);
+            out = out.slice(0, start) + out.slice(start).replace(/\n+$/, '') + '</li>';
+          });
+          out += '</ul>\n';
+          return;
+        }
+        if (tag === 'DIV' || tag === 'P' || tag === 'LI') {
+          endLine();
+          const start = out.length;
+          walk(child);
+          // A line holding only a line break is an empty line, not two.
+          out = out.slice(0, start) + out.slice(start).replace(/\n$/, '');
+          out += '\n';
+          return;
+        }
+        walk(child);
+      });
+    };
+    walk(root);
+    return out
+      .replace(/<(strong|em)><\/\1>/g, '')
+      .replace(/\n<ul>/g, '<ul>')
+      .replace(/<\/ul>\n/g, '</ul>')
+      .replace(/^\n+|\n+$/g, '');
+  }
+
+  function richHtmlToText(html) {
+    return html
+      .replace(/<ul>/g, '\n').replace(/<\/ul>/g, '\n')
+      .replace(/<li>/g, '• ').replace(/<\/li>/g, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/^\n+|\n+$/g, '');
+  }
+
+  function richContent(id) {
+    const html = richToHtml($(id));
+    const text = richHtmlToText(html);
+    return text.trim() ? { html, text } : { html: '', text: '' };
+  }
+
+  function updateRichState(editor) {
+    editor.classList.toggle('is-empty', !editor.textContent.trim() && !editor.querySelector('li'));
+  }
+
+  function updateToolbarState() {
+    document.querySelectorAll('.rich-toolbar').forEach(toolbar => {
+      const editor = $(toolbar.dataset.target);
+      const selection = window.getSelection();
+      const inside = selection.rangeCount && editor.contains(selection.anchorNode);
+      toolbar.querySelectorAll('[data-format]').forEach(button => {
+        let on = false;
+        if (inside) { try { on = document.queryCommandState(button.dataset.format); } catch {} }
+        button.classList.toggle('active', Boolean(on));
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+  }
+
+  function setupRichEditors() {
+    try { document.execCommand('styleWithCSS', false, false); } catch {}
+    RICH_IDS.forEach(id => {
+      const editor = $(id);
+      updateRichState(editor);
+      editor.addEventListener('input', () => updateRichState(editor));
+      // Pasted text comes in plain, so outside formatting doesn't sneak in.
+      editor.addEventListener('paste', event => {
+        const text = event.clipboardData && event.clipboardData.getData('text/plain');
+        if (text == null) return;
+        event.preventDefault();
+        document.execCommand('insertText', false, text);
+      });
+      $(`${id}Label`).addEventListener('click', () => editor.focus());
+    });
+    document.querySelectorAll('.rich-toolbar [data-format]').forEach(button => {
+      button.addEventListener('mousedown', event => event.preventDefault());
+      button.addEventListener('click', () => {
+        const editor = $(button.closest('.rich-toolbar').dataset.target);
+        const selection = window.getSelection();
+        if (!selection.rangeCount || !editor.contains(selection.anchorNode)) editor.focus();
+        document.execCommand(button.dataset.format);
+        updateRichState(editor);
+        updateToolbarState();
+        generate();
+      });
+    });
+    document.addEventListener('selectionchange', updateToolbarState);
+  }
+
+  function clearRichEditors() {
+    RICH_IDS.forEach(id => { $(id).innerHTML = ''; updateRichState($(id)); });
+  }
+
+  // Email text with box markers -> the HTML shown in the preview and copied.
+  function emailHtml(body, rich) {
+    let html = escapeHtml(body);
+    Object.entries(rich).forEach(([id, content]) => { html = html.split(richMarker(id)).join(content.html); });
+    return html.split(/\n{2,}/).map(chunk => `<div>${chunk.replace(/\n/g, '<br>')}</div>`).join('');
+  }
+
+  function emailText(body, rich) {
+    return Object.entries(rich).reduce((text, [id, content]) => text.split(richMarker(id)).join(content.text), body);
+  }
+
+  // Inline styles so the formatting survives pasting into Outlook or Gmail.
+  // Each paragraph and list stands on its own (a list can't sit inside a
+  // paragraph), and the last piece of each block gets the gap below it.
+  function emailClipboardHtml(html) {
+    const blocks = html.match(/<div>[\s\S]*?<\/div>/g) || [];
+    return blocks.map(block => {
+      const pieces = block.slice(5, -6).split(/(<ul>[\s\S]*?<\/ul>)/)
+        .map(piece => piece.replace(/^(<br>)+|(<br>)+$/g, ''))
+        .filter(Boolean);
+      return pieces.map((piece, i) => {
+        const margin = i === pieces.length - 1 ? '0 0 1em 0' : '0';
+        if (piece.startsWith('<ul>')) {
+          return piece.replace('<ul>', `<ul style="margin:${margin}; padding-left:24px;">`).replace(/<li>/g, '<li style="margin:0;">');
+        }
+        return `<p style="margin:${margin};">${piece}</p>`;
+      }).join('');
+    }).join('');
+  }
+
+  let lastEmail = { html: '', text: '' };
+
   function clean(value, fallback) {
     return value.trim() || fallback;
   }
@@ -231,7 +397,10 @@
     const authorizedPersonValue = $('authorizedPerson').value.trim();
     const validAuthorizedPerson = !fields.authorizedPickup || authorizedPersonValue.length > 0;
     const originalPrice = formatCurrency($('originalPrice').value, '[original item price]');
-    const custom = $('customNote').value.trim();
+    const customNote = richContent('customNote');
+    const breakHours = richContent('breakHours');
+    const rich = { customNote, breakHours };
+    const custom = customNote.text;
     const hasDeadline = $('addDeadline').checked;
     const deadline = getDeadlineText();
     const signature = config.signatures[$('signatureOption').value];
@@ -253,7 +422,7 @@
       authorizedPerson: clean(authorizedPersonValue, '[authorized pickup person]'),
       gameDate: formatShortDate($('gameDate').value),
       break: clean($('breakName').value, '[break name]'),
-      breakHours: clean($('breakHours').value, '[hours during break]'),
+      breakHours: breakHours.text ? richMarker('breakHours') : '[hours during break]',
       couponRedeemedDate: formatShortDate($('couponRedeemedDate').value, '[redeemed date]'),
       couponDeadline: formatDate($('couponDeadline').value),
       generatedDate: today()
@@ -266,6 +435,7 @@
     if (!validProductUrls) {
       $('subjectOutput').textContent = config.productUrlValidation.blockedOutput;
       $('emailOutput').textContent = config.productUrlValidation.blockedOutput;
+      lastEmail = { html: '', text: '' };
       $('insiteOutput').textContent = config.productUrlValidation.blockedOutput;
       document.querySelectorAll('[data-copy]').forEach(button => button.disabled = true);
       $('orderNumber').classList.toggle('is-invalid', $('orderNumber').value.length > 0 && !validOrder);
@@ -305,13 +475,15 @@
       body += `\n\n${$('onlyTitle').checked ? config.sharedText.dayOneOnlyEmail : config.sharedText.dayOneMoreEmail}`;
     }
 
-    if (custom) body += `\n\n${custom}`;
+    if (custom) body += `\n\n${richMarker('customNote')}`;
     if (hasDeadline) body += `\n\n${deadline.email}`;
     if (!fields.skipReplyHelp) body += `\n\n${config.sharedText.replyHelp}`;
     body += `\n\n${replaceTokens(signature.email, values)}`;
     body += `\n\n${config.sharedText.footer}`;
 
-    let action = renderTemplate(template.note, values, true).replace(/\.*$/, '');
+    // The subject and Insite note are plain text.
+    const plainValues = { ...values, breakHours: breakHours.text || values.breakHours };
+    let action = renderTemplate(template.note, plainValues, true).replace(/\.*$/, '');
     if (fields.dayOne) {
       const includesRequiredDetails = [values.dayOneTitle, values.courseName].every(value => action.includes(value));
       if (!includesRequiredDetails) action = replaceTokens(config.sharedText.dayOneNoteLead, values);
@@ -333,10 +505,11 @@
     if (custom) action += ` ${replaceTokens(config.sharedText.additionalNote, { customNote: custom })}`;
 
     const subject = template.subject.includes('{orderNumber}')
-      ? replaceTokens(template.subject, values)
+      ? replaceTokens(template.subject, plainValues)
       : `${template.subject} #${order}`;
     $('subjectOutput').textContent = subject;
-    $('emailOutput').textContent = body;
+    lastEmail = { html: emailHtml(body, rich), text: emailText(body, rich) };
+    $('emailOutput').innerHTML = lastEmail.html;
     const notePrefix = fields.noteIncludesGeneratedDate ? '' : `${today()} - `;
     const noteSigner = fields.signatureInNote ? signatureName : employee;
     $('insiteOutput').textContent = `${notePrefix}${action} - ${noteSigner}`;
@@ -370,6 +543,7 @@
 
   $('resetFields').addEventListener('click', () => {
     form.reset();
+    clearRichEditors();
     loadTemplateEditor();
     $('templateSaveStatus').textContent = savedTemplates[templateSelect.value] ? 'Using saved edits.' : '';
     generate();
@@ -384,9 +558,17 @@
       if (!/^\d{6}$/.test($('orderNumber').value.trim()) ||
           (fields.authorizedPickup && !$('authorizedPerson').value.trim()) ||
           !validateProductUrls(fields.substitutions)) return;
-      const text = $(button.dataset.copy).textContent;
+      const isEmail = button.dataset.copy === 'emailOutput';
+      const text = isEmail ? lastEmail.text : $(button.dataset.copy).textContent;
       try {
-        await navigator.clipboard.writeText(text);
+        if (isEmail && window.ClipboardItem && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({
+            'text/html': new Blob([emailClipboardHtml(lastEmail.html)], { type: 'text/html' }),
+            'text/plain': new Blob([text], { type: 'text/plain' })
+          })]);
+        } else {
+          await navigator.clipboard.writeText(text);
+        }
         const original = button.textContent;
         button.textContent = 'Copied!';
         $('copyStatus').textContent = `${button.closest('section').querySelector('h3').textContent} copied.`;
@@ -417,6 +599,7 @@
     if (packed && /^\d{4}-\d{2}-\d{2}$/.test(packed)) $('datePacked').value = packed;
   })();
 
+  setupRichEditors();
   loadTemplateEditor();
   generate();
 })();
