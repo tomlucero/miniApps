@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261216-1">
   <link rel="stylesheet" href="../shared-theme.css?v=20260621-1">
 </head>
 <body>
@@ -191,9 +191,14 @@
                   <input class="form-control" id="breakName" type="text" placeholder="e.g. Fall Break">
                 </div>
                 <div>
-                  <label class="form-label" for="breakHours">Hours during break</label>
-                  <textarea class="form-control" id="breakHours" rows="4" placeholder="e.g. Monday, Nov. 23 – Tuesday, Nov. 24: 9 a.m. to 4 p.m.&#10;Wednesday, Nov. 25 – Sunday, Nov. 29: Closed"></textarea>
-                  <div class="form-text">Goes into the email exactly as typed, one line per day or date range.</div>
+                  <label class="form-label" id="breakHoursLabel" for="breakHours">Hours during break</label>
+                  <div class="rich-toolbar" role="toolbar" aria-label="Formatting for Hours during break" data-target="breakHours">
+                    <button class="btn btn-sm" type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+                    <button class="btn btn-sm" type="button" data-format="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+                    <button class="btn btn-sm" type="button" data-format="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">&bull; List</button>
+                  </div>
+                  <div class="form-control rich-input" id="breakHours" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="breakHoursLabel" data-placeholder="e.g. Monday, Nov. 23 – Tuesday, Nov. 24: 9 a.m. to 4 p.m.&#10;Wednesday, Nov. 25 – Sunday, Nov. 29: Closed" style="--rich-rows:4"></div>
+                  <div class="form-text">Goes into the email as typed, one line per day or date range. Select text and use the buttons for bold, italics or a bulleted list.</div>
                 </div>
               </div>
             </section>
@@ -215,9 +220,14 @@
             </section>
 
             <div class="mt-4">
-              <label class="form-label" for="customNote">Optional custom note</label>
-              <textarea class="form-control" id="customNote" rows="3" placeholder="Add any order-specific information..."></textarea>
-              <div class="form-text">Added to both generated messages.</div>
+              <label class="form-label" id="customNoteLabel" for="customNote">Optional custom note</label>
+              <div class="rich-toolbar" role="toolbar" aria-label="Formatting for Optional custom note" data-target="customNote">
+                    <button class="btn btn-sm" type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+                    <button class="btn btn-sm" type="button" data-format="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+                    <button class="btn btn-sm" type="button" data-format="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">&bull; List</button>
+                  </div>
+              <div class="form-control rich-input" id="customNote" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="customNoteLabel" data-placeholder="Add any order-specific information..." style="--rich-rows:3"></div>
+              <div class="form-text">Added to both generated messages. Bold, italics and bullets show in the email; the Insite note gets plain text.</div>
             </div>
 
             <section class="deadline-box mt-4 p-3">
@@ -318,6 +328,6 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Always load the newest templates.js so saves from the Template Editor show up right away. -->
   <script>document.write('<script src="templates.js?t=' + Date.now() + '"><\/script>');</script>
-  <script src="app.js?v=20261113-3"></script>
+  <script src="app.js?v=20261216-1"></script>
 </body>
 </html>
