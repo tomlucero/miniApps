@@ -74,6 +74,11 @@
             </label>
           </div>
           <div id="slideList" class="slide-list"></div>
+          <section class="schedule-check" id="scheduleCheck" aria-live="polite" hidden>
+            <h3>Schedule check</h3>
+            <p class="schedule-check__intro">What visitors see in each date range, slides in order.</p>
+            <ol class="schedule-check__list" id="scheduleList"></ol>
+          </section>
         </div>
       </section>
 
@@ -86,6 +91,13 @@
           </div>
         </div>
         <div class="panel-body output-grid">
+          <div class="preview-date">
+            <label for="previewDate">Preview date <span>Leave blank to preview every included slide.</span>
+              <input id="previewDate" type="date">
+            </label>
+            <button class="btn small" id="previewToday" type="button">Today</button>
+            <button class="btn small" id="previewClear" type="button">Clear</button>
+          </div>
           <div class="preview-wrap" aria-live="polite">
             <div class="preview-stage" id="previewStage"></div>
             <div class="preview-nav">
@@ -254,6 +266,7 @@
       previewStage: document.querySelector("#previewStage"),
       previewDots: document.querySelector("#previewDots"),
       outputCode: document.querySelector("#outputCode"),
+      previewDate: document.querySelector("#previewDate"),
       status: document.querySelector("#status")
     };
 
@@ -292,8 +305,132 @@
         secondaryLink: "",
         secondaryText: "",
         secondaryStyle: "orange",
+        slideStart: "",
+        slideEnd: "",
         ...overrides
       };
+    }
+
+    // ---- Dates (all YYYY-MM-DD strings, which sort and compare as text) ----
+    function todayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function addDays(key, count) {
+      const [y, m, d] = key.split("-").map(Number);
+      return new Date(Date.UTC(y, m - 1, d + count)).toISOString().slice(0, 10);
+    }
+
+    function formatDay(key) {
+      return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    }
+
+    function isSlideLiveOn(slide, day) {
+      return (!slide.slideStart || slide.slideStart <= day) && (!slide.slideEnd || slide.slideEnd >= day);
+    }
+
+    function slideDatesLabel(slide) {
+      if (slide.slideStart && slide.slideEnd) return `${formatDay(slide.slideStart)} to ${formatDay(slide.slideEnd)}`;
+      if (slide.slideStart) return `From ${formatDay(slide.slideStart)}`;
+      if (slide.slideEnd) return `Until ${formatDay(slide.slideEnd)}`;
+      return "Every day";
+    }
+
+    function slideDateWarning(slide) {
+      const { slideStart: start, slideEnd: end } = slide;
+      if (start && end && end < start) return "Show until is before Show from, so this slide never shows.";
+      if (els.evergreen.checked) return "";
+      const blockStart = els.startDate.value;
+      const blockEnd = els.endDate.value;
+      if (end && blockStart && end < blockStart) return "This slide ends before the carousel starts, so it never shows.";
+      if (start && blockEnd && start > blockEnd) return "This slide starts after the carousel ends, so it never shows.";
+      return "";
+    }
+
+    // Splits the carousel's dates into ranges where the same slides show,
+    // starting today or at the carousel's start, whichever is later.
+    function schedulePeriods() {
+      const included = getEnabledSlides();
+      const today = todayKey();
+      const blockStart = els.startDate.value;
+      const blockEnd = els.endDate.value;
+      const from = blockStart && blockStart > today ? blockStart : today;
+      if (blockEnd && blockEnd < from) return null;
+
+      const inRange = day => day > from && (!blockEnd || day <= blockEnd);
+      const cuts = new Set([from]);
+      included.forEach(slide => {
+        if (slide.slideStart && inRange(slide.slideStart)) cuts.add(slide.slideStart);
+        if (slide.slideEnd && inRange(addDays(slide.slideEnd, 1))) cuts.add(addDays(slide.slideEnd, 1));
+      });
+      const days = Array.from(cuts).sort();
+
+      const periods = [];
+      days.forEach((start, index) => {
+        const end = index + 1 < days.length ? addDays(days[index + 1], -1) : (blockEnd || "");
+        const slides = included.filter(slide => isSlideLiveOn(slide, start));
+        const last = periods[periods.length - 1];
+        if (last && last.slides.length === slides.length && last.slides.every((slide, i) => slide === slides[i])) {
+          last.end = end;
+        } else {
+          periods.push({ start, end, slides });
+        }
+      });
+      return periods;
+    }
+
+    function periodLabel(period) {
+      if (!period.end) return `${formatDay(period.start)} onward`;
+      if (period.start === period.end) return formatDay(period.start);
+      return `${formatDay(period.start)} to ${formatDay(period.end)}`;
+    }
+
+    function renderScheduleCheck() {
+      const box = document.querySelector("#scheduleCheck");
+      const list = document.querySelector("#scheduleList");
+      box.hidden = els.evergreen.checked;
+      if (box.hidden) return;
+      list.innerHTML = "";
+
+      const periods = schedulePeriods();
+      if (!periods) {
+        const item = document.createElement("li");
+        item.className = "field-warning";
+        item.textContent = "This carousel's end date has passed, so it no longer shows.";
+        list.appendChild(item);
+        return;
+      }
+
+      periods.forEach(period => {
+        const item = document.createElement("li");
+        const when = document.createElement("strong");
+        when.textContent = periodLabel(period);
+        item.appendChild(when);
+        if (!period.slides.length) {
+          const note = document.createElement("p");
+          note.className = "field-warning";
+          note.textContent = "No slides. The carousel steps aside: the next live campaign or the evergreen slides show instead.";
+          item.appendChild(note);
+        } else {
+          const slides = document.createElement("ol");
+          period.slides.forEach(slide => {
+            const line = document.createElement("li");
+            line.textContent = cleanText(slide.headline) || "Untitled";
+            slides.appendChild(line);
+          });
+          item.appendChild(slides);
+        }
+        list.appendChild(item);
+      });
+    }
+
+    // The preview shows every included slide, or only the slides that show on
+    // the preview date when one is picked.
+    function getPreviewSlides() {
+      const day = els.previewDate.value;
+      const slides = getEnabledSlides();
+      return day ? slides.filter(slide => isSlideLiveOn(slide, day)) : slides;
     }
 
     function previewImageUrl(path) {
@@ -463,7 +600,9 @@
         primaryStyle: detectButtonStyle(primary),
         secondaryLink: secondary ? secondary.getAttribute("href") || "" : "",
         secondaryText: secondary ? cleanText(secondary.textContent) : "",
-        secondaryStyle: detectButtonStyle(secondary, "orange")
+        secondaryStyle: detectButtonStyle(secondary, "orange"),
+        slideStart: item.getAttribute("data-slide-start") || "",
+        slideEnd: item.getAttribute("data-slide-end") || ""
       });
     }
 
@@ -511,11 +650,12 @@
       updateModeUI();
       normalizePreviewIndex();
       renderPreview();
+      renderScheduleCheck();
       els.outputCode.value = generateCode();
     }
 
     function normalizePreviewIndex() {
-      const enabled = getEnabledSlides();
+      const enabled = getPreviewSlides();
       if (!enabled.length) {
         state.previewIndex = 0;
         return;
@@ -541,7 +681,7 @@
             <img class="slide-thumb" src="${escapeAttr(previewImageUrl(slide.desktopImage))}" alt="">
             <div>
               <div class="slide-title">Slide ${index + 1}: ${escapeHtml(cleanText(slide.headline) || "Untitled")}</div>
-              <div class="slide-meta">${slide.enabled ? "Included" : "Disabled"} · ${slide.primaryLink || slide.secondaryLink || "No link yet"}</div>
+              <div class="slide-meta">${slide.enabled ? "Included" : "Disabled"} · ${escapeHtml(slideDatesLabel(slide))} · ${escapeHtml(slide.primaryLink || slide.secondaryLink || "No link yet")}</div>
             </div>
             <div class="slide-actions">
               <button class="btn icon" type="button" data-action="up" title="Move slide up">&#8593;</button>
@@ -590,6 +730,15 @@
             <label>Secondary style
               <select data-field="secondaryStyle">${buttonStyleOptions(slide.secondaryStyle)}</select>
             </label>
+            ${els.evergreen.checked ? "" : `<label>Show from
+              <input data-field="slideStart" type="date" value="${escapeAttr(slide.slideStart)}">
+              <span class="field-hint">Blank = from the carousel's start</span>
+            </label>`}
+            <label${els.evergreen.checked ? ' class="wide"' : ""}>Show until
+              <input data-field="slideEnd" type="date" value="${escapeAttr(slide.slideEnd)}">
+              <span class="field-hint">${els.evergreen.checked ? "Blank = stays in the pool. Last day it can show." : "Blank = until the carousel's end. Last day it shows."}</span>
+            </label>
+            <p class="field-warning wide" data-role="date-warning"${slideDateWarning(slide) ? "" : " hidden"}>${escapeHtml(slideDateWarning(slide))}</p>
             <div class="inline-fields wide">
               <label class="check-row">
                 <input data-field="enabled" type="checkbox" ${slide.enabled ? "checked" : ""}>
@@ -604,6 +753,13 @@
           field.addEventListener(eventName, () => {
             const key = field.dataset.field;
             slide[key] = field.type === "checkbox" ? field.checked : field.value;
+            if (key === "slideStart" || key === "slideEnd" || key === "enabled") {
+              const warning = card.querySelector('[data-role="date-warning"]');
+              warning.textContent = slideDateWarning(slide);
+              warning.hidden = !warning.textContent;
+              card.querySelector(".slide-meta").textContent =
+                `${slide.enabled ? "Included" : "Disabled"} · ${slideDatesLabel(slide)} · ${slide.primaryLink || slide.secondaryLink || "No link yet"}`;
+            }
             if (key === "desktopImage") {
               const thumb = card.querySelector(".slide-thumb");
               thumb.src = previewImageUrl(field.value);
@@ -638,13 +794,15 @@
     }
 
     function renderPreview() {
-      const slides = getEnabledSlides();
+      const slides = getPreviewSlides();
       const slide = slides[state.previewIndex];
       els.previewStage.innerHTML = "";
       els.previewDots.innerHTML = "";
 
       if (!slide) {
-        els.previewStage.innerHTML = `<div class="preview-fallback">No included slides yet.</div>`;
+        els.previewStage.innerHTML = els.previewDate.value
+          ? `<div class="preview-fallback">No slides show on ${escapeHtml(formatDay(els.previewDate.value))}.</div>`
+          : `<div class="preview-fallback">No included slides yet.</div>`;
         return;
       }
 
@@ -722,7 +880,7 @@
           const out = { id: evergreenId(slide, index, used) };
           if (!slide.enabled) out.disabled = true;
           if (extra.pin) out.pin = true;
-          if (extra.endDate) out.endDate = extra.endDate;
+          if (slide.slideEnd) out.endDate = slide.slideEnd;
           out.desktopImage = slide.desktopImage;
           out.mobileImage = slide.mobileImage || slide.desktopImage;
           out.alt = slide.alt;
@@ -769,9 +927,10 @@ window.BKEvergreenSlides = ${body};
           highlight: match ? match[1] : "",
           description: item.text || "",
           primaryLink: item.primaryLink || "",
-          primaryText: item.primaryText || ""
+          primaryText: item.primaryText || "",
+          slideEnd: item.endDate || ""
         });
-        slide.evergreen = { id: item.id, pin: Boolean(item.pin), endDate: item.endDate || "" };
+        slide.evergreen = { id: item.id, pin: Boolean(item.pin) };
         return slide;
       });
       if (!state.slides.length) state.slides = [makeSlide()];
@@ -826,6 +985,7 @@ window.BKEvergreenSlides = ${body};
   - Eyebrow is optional. Remove the <p class="bk-carousel__eyebrow">...</p> line when it does not add useful context.
   - Use one <h1> on the homepage. For additional slides, change h1 to h2 if heading structure becomes a concern.
   - Keep button text short and action-focused.
+  - Slide dates (data-slide-start / data-slide-end) need bk-carousel.js version 3 on the site.
 -->
 <section class="bk-carousel-block"${scheduleAttributes()}>
 <div id="${escapeAttr(id)}" class="bk-carousel bk-carousel--full carousel slide" data-bs-ride="carousel" data-bs-interval="9000" data-bs-pause="hover" data-bs-touch="true" aria-label="Featured Bookstore campaigns">
@@ -851,7 +1011,7 @@ ${slideLines.join("\n")}
       const activeClass = active ? " active" : "";
       const headingTag = isFirst ? "h1" : "h2";
       const actions = buildCodeActions(slide);
-      return `<div class="carousel-item${activeClass}">
+      return `<div class="carousel-item${activeClass}"${slideDateAttributes(slide)}>
 <div class="bk-carousel__media" aria-hidden="true">
 <picture>
 <source media="(max-width: 767px)" srcset="${escapeAttr(mobileOrFallback(slide))}">
@@ -865,6 +1025,15 @@ ${slide.description ? `<p class="bk-carousel__text">${escapeHtml(slide.descripti
 </div>
 </div>
 </div>`;
+    }
+
+    // Per-slide dates. bk-carousel.js (version 3) takes a slide out on the
+    // days it is not live. Evergreen slides only use the end date.
+    function slideDateAttributes(slide) {
+      let attrs = "";
+      if (slide.slideStart) attrs += ` data-slide-start="${escapeAttr(slide.slideStart)}"`;
+      if (slide.slideEnd) attrs += ` data-slide-end="${escapeAttr(slide.slideEnd)}"`;
+      return attrs;
     }
 
     function headlineForCode(slide) {
@@ -941,7 +1110,7 @@ ${slide.description ? `<p class="bk-carousel__text">${escapeHtml(slide.descripti
     }
 
     function goPreview(delta) {
-      const slides = getEnabledSlides();
+      const slides = getPreviewSlides();
       if (!slides.length) return;
       state.previewIndex = (state.previewIndex + delta + slides.length) % slides.length;
       renderPreview();
@@ -969,6 +1138,20 @@ ${slide.description ? `<p class="bk-carousel__text">${escapeHtml(slide.descripti
     document.querySelector("#previewPrev").addEventListener("click", () => goPreview(-1));
     document.querySelector("#previewNext").addEventListener("click", () => goPreview(1));
     els.carouselId.addEventListener("input", () => { state.idEditedByHand = true; });
+    els.previewDate.addEventListener("change", () => {
+      state.previewIndex = 0;
+      refreshPreviewAndCode();
+    });
+    document.querySelector("#previewToday").addEventListener("click", () => {
+      els.previewDate.value = todayKey();
+      state.previewIndex = 0;
+      refreshPreviewAndCode();
+    });
+    document.querySelector("#previewClear").addEventListener("click", () => {
+      els.previewDate.value = "";
+      state.previewIndex = 0;
+      refreshPreviewAndCode();
+    });
     [els.carouselId, els.commentDisabled, els.startDate, els.endDate, els.evergreen, els.evergreenShow].forEach(input => {
       input.addEventListener("input", render);
       input.addEventListener("change", render);
