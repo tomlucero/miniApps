@@ -374,6 +374,71 @@ select {
   font-weight: 800;
 }
 
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.field-warning[hidden],
+.schedule-check[hidden] {
+  display: none;
+}
+
+.schedule-check {
+  border: 1px solid var(--suite-line, #d9ded9);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.schedule-check h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.schedule-check__intro {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.schedule-check__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedule-check__list > li {
+  padding-left: 10px;
+  border-left: 3px solid var(--green);
+}
+
+.schedule-check__list ol {
+  margin: 4px 0 0;
+  padding-left: 22px;
+  font-size: 14px;
+}
+
+.schedule-check__list .field-warning {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.preview-date {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.preview-date label {
+  flex: 1 1 240px;
+}
+
 @media (max-width: 1050px) {
   .layout {
     grid-template-columns: 1fr;
