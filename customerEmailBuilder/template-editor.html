@@ -99,8 +99,21 @@
               </div>
 
               <div>
-                <label class="form-label" for="bodyTemplate">Customer email body template</label>
-                <textarea class="form-control" id="bodyTemplate" rows="7"></textarea>
+                <label class="form-label" id="bodyTemplateLabel" for="bodyTemplate">Customer email body template</label>
+                <div class="rich-toolbar" role="toolbar" aria-label="Formatting for the customer email body" data-target="bodyTemplate">
+                  <button class="btn btn-sm" type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+                  <button class="btn btn-sm" type="button" data-format="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+                  <button class="btn btn-sm" type="button" data-format="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+                  <span class="rich-divider" aria-hidden="true"></span>
+                  <button class="btn btn-sm" type="button" data-format="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">&bull; List</button>
+                  <button class="btn btn-sm" type="button" data-format="insertOrderedList" title="Numbered list" aria-label="Numbered list">1. List</button>
+                  <span class="rich-divider" aria-hidden="true"></span>
+                  <button class="btn btn-sm" type="button" data-action="link" title="Add a link to the selected text" aria-label="Add link">Link</button>
+                  <button class="btn btn-sm" type="button" data-action="unlink" title="Remove the link from the selected text" aria-label="Remove link">Remove link</button>
+                </div>
+                <div class="form-control rich-input" id="bodyTemplate" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="bodyTemplateLabel" style="--rich-rows:9"></div>
+                <div class="form-text">Select text and use the buttons for bold, italics, underline, lists and links. Pasted text comes in without outside formatting.</div>
+                <div class="small text-secondary mt-1 d-none" id="linkStatus" aria-live="polite"></div>
               </div>
 
               <div>
@@ -202,6 +215,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Always load the newest templates.js (no stale browser or CDN copy). -->
   <script>document.write('<script src="templates.js?t=' + Date.now() + '"><\/script>');</script>
+  <script src="rich-text.js?v=20261217-1"></script>
   <script>
     (() => {
       'use strict';
@@ -489,7 +503,7 @@
         const template = draftConfig.templates[$('templateSelect').value];
         $('previewLabel').textContent = template.label || '(Untitled template)';
         $('previewSubject').textContent = replaceSampleTokens(template.subject);
-        $('previewBody').textContent = replaceSampleTokens(template.body);
+        $('previewBody').innerHTML = window.RichText.fill(window.RichText.sanitize(template.body), { ...sampleValues, item: `, ${sampleValues.item},` });
         $('previewNote').textContent = replaceSampleTokens(template.note, true);
         renderPlaceholderWarning();
       }
@@ -510,7 +524,8 @@
         $('templateKey').textContent = key;
         $('templateLabel').value = template.label;
         $('subjectTemplate').value = template.subject;
-        $('bodyTemplate').value = template.body;
+        $('bodyTemplate').innerHTML = window.RichText.toEditable(template.body);
+        updateBodyEmpty();
         $('noteTemplate').value = template.note;
         const locked = protectedTemplates.includes(key);
         $('deleteTemplate').disabled = locked;
@@ -617,11 +632,114 @@
         afterDraftChange();
       }
 
+      /* ---------- Body formatting toolbar ---------- */
+
+      function updateBodyEmpty() {
+        const editor = $('bodyTemplate');
+        editor.classList.toggle('is-empty', !editor.textContent.trim() && !editor.querySelector('li'));
+      }
+
+      function insideBody() {
+        const selection = window.getSelection();
+        return selection.rangeCount > 0 && $('bodyTemplate').contains(selection.anchorNode);
+      }
+
+      function updateToolbarState() {
+        const inside = insideBody();
+        document.querySelectorAll('.rich-toolbar [data-format]').forEach(button => {
+          let on = false;
+          if (inside) { try { on = document.queryCommandState(button.dataset.format); } catch {} }
+          button.classList.toggle('active', Boolean(on));
+          button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      }
+
+      function setLinkStatus(message) {
+        $('linkStatus').textContent = message;
+        $('linkStatus').classList.toggle('d-none', !message);
+      }
+
+      function addLink() {
+        const selection = window.getSelection();
+        if (!insideBody() || selection.isCollapsed) {
+          setLinkStatus('Select the words you want to turn into a link, then click Link.');
+          return;
+        }
+        const range = selection.getRangeAt(0).cloneRange();
+        const typed = window.prompt('Link address (for example bookstore.colostate.edu/cancel or an email address):', 'https://');
+        if (typed === null) return;
+        const url = window.RichText.normalizeLink(typed === 'https://' ? '' : typed);
+        if (!url) { setLinkStatus('That link address was not added. Use a web address or an email address.'); return; }
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.execCommand('createLink', false, url);
+        setLinkStatus('');
+        updateSelectedTemplate();
+      }
+
+      // Chrome moves the cursor to the start of the line when it makes a list.
+      // Remember how many characters into the box the cursor was, and put it
+      // back there afterward, so typing carries on in the right place.
+      function runKeepingCaret(command) {
+        const editor = $('bodyTemplate');
+        const selection = window.getSelection();
+        let position = -1;
+        if (selection.rangeCount && selection.isCollapsed && editor.contains(selection.focusNode)) {
+          const before = document.createRange();
+          before.setStart(editor, 0);
+          before.setEnd(selection.focusNode, selection.focusOffset);
+          position = before.toString().length;
+        }
+        document.execCommand(command);
+        if (position < 0) return;
+        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        let node;
+        let remaining = position;
+        while ((node = walker.nextNode())) {
+          if (remaining <= node.length) {
+            const range = document.createRange();
+            range.setStart(node, remaining);
+            range.collapse(true);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            return;
+          }
+          remaining -= node.length;
+        }
+      }
+
+      function setupBodyEditor() {
+        const editor = $('bodyTemplate');
+        try { document.execCommand('styleWithCSS', false, false); } catch {}
+        try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch {}
+        editor.addEventListener('paste', event => {
+          const text = event.clipboardData && event.clipboardData.getData('text/plain');
+          if (text == null) return;
+          event.preventDefault();
+          document.execCommand('insertText', false, text);
+        });
+        $('bodyTemplateLabel').addEventListener('click', () => editor.focus());
+        document.querySelectorAll('.rich-toolbar button').forEach(button => {
+          button.addEventListener('mousedown', event => event.preventDefault());
+          button.addEventListener('click', () => {
+            if (!insideBody()) editor.focus();
+            if (button.dataset.action === 'link') { addLink(); return; }
+            if (button.dataset.action === 'unlink') document.execCommand('unlink');
+            else runKeepingCaret(button.dataset.format);
+            setLinkStatus('');
+            updateToolbarState();
+            updateSelectedTemplate();
+          });
+        });
+        document.addEventListener('selectionchange', updateToolbarState);
+      }
+
       function updateSelectedTemplate() {
         const template = draftConfig.templates[$('templateSelect').value];
         template.label = $('templateLabel').value;
         template.subject = $('subjectTemplate').value;
-        template.body = $('bodyTemplate').value;
+        template.body = window.RichText.fromNode($('bodyTemplate'));
+        updateBodyEmpty();
         template.note = $('noteTemplate').value;
         $('templateSelect').selectedOptions[0].textContent = template.label || '(Untitled template)';
         renderPlaceholderList();
@@ -796,6 +914,7 @@
 
       /* ---------- Start ---------- */
 
+      setupBodyEditor();
       restoreSavedDraft();
       populateTemplateSelect();
       loadSelectedTemplate();
