@@ -23,13 +23,22 @@
     $('signatureOption').appendChild(option);
   });
 
-  // Build three substitution rows. Product names are always entered manually.
+  // Build three substitution rows. Each is a different item (name typed in)
+  // or the same item in a different size (uses the unavailable item's name).
   for (let i = 1; i <= 3; i++) {
     $('substitutionRows').insertAdjacentHTML('beforeend', `
       <div class="border rounded-3 p-3 bg-white">
-        <div class="fw-semibold small mb-2">Substitution ${i}</div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <div class="fw-semibold small">Substitution ${i}</div>
+          <label class="visually-hidden" for="subType${i}">Substitution ${i} type</label>
+          <select class="form-select form-select-sm w-auto" id="subType${i}">
+            <option value="item">Different item</option>
+            <option value="size">Same item, different size</option>
+          </select>
+        </div>
         <div class="row g-2">
-          <div class="col-12"><label class="visually-hidden" for="subName${i}">Substitution ${i} name</label><input class="form-control" id="subName${i}" type="text" placeholder="Product name"></div>
+          <div class="col-12" id="subNameWrap${i}"><label class="visually-hidden" for="subName${i}">Substitution ${i} name</label><input class="form-control" id="subName${i}" type="text" placeholder="Product name"></div>
+          <div class="col-12 d-none" id="subSizeWrap${i}"><label class="visually-hidden" for="subSize${i}">Substitution ${i} size</label><input class="form-control" id="subSize${i}" type="text" placeholder="Size, e.g. XL"></div>
           <div class="col-sm-5"><label class="visually-hidden" for="subPrice${i}">Substitution ${i} price</label><input class="form-control" id="subPrice${i}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
           <div class="col-sm-7"><label class="visually-hidden" for="subUrl${i}">Substitution ${i} URL</label><input class="form-control" id="subUrl${i}" type="url" placeholder="https://..." aria-describedby="subUrlWarning${i}"></div>
           <div class="col-12"><div class="alert alert-warning border-warning fw-semibold py-2 mb-0 d-none" id="subUrlWarning${i}" role="alert">${config.productUrlValidation.warning}</div></div>
@@ -285,6 +294,19 @@
     );
   }
 
+  // The unavailable item, with its size when one is entered.
+  function itemText(forNote = false) {
+    const name = $('originalItem').value.trim();
+    const size = $('originalSize').value.trim();
+    if (!name) return '';
+    if (!size) return name;
+    return forNote ? `${name}, size ${size}` : `${name} (Size: ${size})`;
+  }
+
+  function otherSizesOffered(fields) {
+    return Boolean(fields.otherSizes && $('otherSizesAvailable').checked);
+  }
+
   function renderTemplate(text, values, note = false) {
     const item = values.item ? (note ? ` (${values.item})` : `, ${values.item},`) : '';
     return replaceTokens(text, { ...values, item });
@@ -300,17 +322,26 @@
     };
   }
 
-  function getSubstitutionList() {
+  function getSubstitutionChoices() {
     const choices = [];
     for (let i = 1; i <= 3; i++) {
+      const sameItem = $(`subType${i}`).value === 'size';
       const name = $(`subName${i}`).value.trim();
+      const size = $(`subSize${i}`).value.trim();
       const price = formatCurrency($(`subPrice${i}`).value);
       const url = $(`subUrl${i}`).value.trim();
-      if (name || price || url) {
-        choices.push(`• ${name || config.sharedText.missingProductName}${price ? ` — ${price}` : ''}${url ? `\n  ${url}` : ''}`);
-      }
+      if (!(sameItem ? size : name) && !price && !url) continue;
+      const label = sameItem
+        ? `${$('originalItem').value.trim() || '[item name]'} in Size ${size || '[size]'}`
+        : name || config.sharedText.missingProductName;
+      choices.push({ label, line: `• ${label}${price ? ` — ${price}` : ''}${url ? `\n  ${url}` : ''}` });
     }
-    return choices.length ? choices.join('\n\n') : config.emptySubstitutions.join('\n\n');
+    return choices;
+  }
+
+  function getSubstitutionList() {
+    const choices = getSubstitutionChoices();
+    return choices.length ? choices.map(choice => choice.line).join('\n\n') : config.emptySubstitutions.join('\n\n');
   }
 
   function isInternalCatalogUrl(url) {
@@ -340,6 +371,13 @@
     $('restockOptionFields').classList.toggle('d-none', !fields.restockExpected);
     $('restockDetails').classList.toggle('d-none', !fields.restockExpected || !$('moreInventoryExpected').checked);
     $('stockOrderContentsFields').classList.toggle('d-none', !fields.stockOrderContents);
+    $('otherSizesFields').classList.toggle('d-none', !fields.otherSizes);
+    $('otherSizesDetails').classList.toggle('d-none', !otherSizesOffered(fields));
+    for (let i = 1; i <= 3; i++) {
+      const sameItem = $(`subType${i}`).value === 'size';
+      $(`subNameWrap${i}`).classList.toggle('d-none', sameItem);
+      $(`subSizeWrap${i}`).classList.toggle('d-none', !sameItem);
+    }
     $('substitutionFields').classList.toggle('d-none', !fields.substitutions);
     $('pickupFields').classList.toggle('d-none', !fields.pickup);
     $('firstReminderField').classList.toggle('d-none', !fields.finalPickup);
@@ -410,7 +448,9 @@
       signatureName,
       customer,
       orderNumber: order,
-      item: $('originalItem').value.trim(),
+      item: itemText(),
+      itemName: itemText() || '[item name]',
+      otherSizes: clean($('otherSizesList').value, '[sizes]'),
       originalPrice,
       packedDate: formatDate($('datePacked').value),
       firstReminderDate: formatDate($('firstReminderDate').value),
@@ -458,8 +498,14 @@
 
     if (fields.restockExpected && $('moreInventoryExpected').checked) {
       body += `\n\n${replaceTokens(config.sharedText.restockExpectedEmail, values)}`;
-      body += `\n\n${config.sharedText.restockQuestions}`;
+      const questions = config.sharedText.restockQuestions.split('\n\n');
+      if (otherSizesOffered(fields)) questions.splice(1, 0, replaceTokens(config.sharedText.otherSizesQuestion, values));
+      body += `\n\n${questions.join('\n\n')}`;
       body += `\n\n${replaceTokens(config.sharedText.restockDeadlineEmail, values)}`;
+    }
+
+    if (otherSizesOffered(fields) && !(fields.restockExpected && $('moreInventoryExpected').checked)) {
+      body += `\n\n${replaceTokens(config.sharedText.otherSizesEmail, values)}`;
     }
 
     if (fields.stockOrderContents && !(fields.restockExpected && $('moreInventoryExpected').checked)) {
@@ -482,8 +528,15 @@
     body += `\n\n${config.sharedText.footer}`;
 
     // The subject and Insite note are plain text.
-    const plainValues = { ...values, breakHours: breakHours.text || values.breakHours };
+    const plainValues = { ...values, item: itemText(true), itemName: itemText(true) || values.itemName, breakHours: breakHours.text || values.breakHours };
     let action = renderTemplate(template.note, plainValues, true).replace(/\.*$/, '');
+    if (fields.substitutions) {
+      const offered = getSubstitutionChoices().map(choice => choice.label);
+      if (offered.length) action += `: ${offered.join('; ')}`;
+    }
+    if (otherSizesOffered(fields)) {
+      action += `. ${replaceTokens(config.sharedText.otherSizesNote, plainValues)}`;
+    }
     if (fields.dayOne) {
       const includesRequiredDetails = [values.dayOneTitle, values.courseName].every(value => action.includes(value));
       if (!includesRequiredDetails) action = replaceTokens(config.sharedText.dayOneNoteLead, values);

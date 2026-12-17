@@ -8,12 +8,13 @@ window.CUSTOMER_EMAIL_BUILDER_CONFIG = {
     "outOfStock": {
       "label": "Out of stock item",
       "subject": "Update on your CSU Bookstore order #{orderNumber}",
-      "body": "Thank you for your order from the CSU Bookstore. Regrettably, we sold out of {item}, and it is currently unavailable.",
+      "body": "Thank you for your order from the CSU Bookstore. Regrettably, we sold out of {itemName}, and it is currently unavailable.",
       "note": "Emailed customer regarding unavailable item{item}",
       "fields": {
         "item": true,
         "restockExpected": true,
-        "stockOrderContents": true
+        "stockOrderContents": true,
+        "otherSizes": true
       }
     },
     "substitutions": {
@@ -169,6 +170,9 @@ window.CUSTOMER_EMAIL_BUILDER_CONFIG = {
     "honorOriginalPrice": "I will honor the price of {originalPrice} for any of the options listed above.",
     "restockExpectedEmail": "We are expecting additional inventory on or around {expectedRestockDate}.",
     "restockQuestions": "Would you like us to hold your order until the item arrives?\n\nWould you prefer that we cancel the item from your order?",
+    "otherSizesEmail": "We do still have this item in {otherSizes}. If you'd like one of those sizes instead, please reply with the size you prefer.",
+    "otherSizesQuestion": "Would you like a different size instead? We have it in {otherSizes}.",
+    "otherSizesNote": "Offered other sizes in stock: {otherSizes}",
     "restockDeadlineEmail": "If we do not hear from you by {restockResponseDeadline}, we will cancel the item from your order.",
     "restockNote": "Advised expected restock date of {expectedRestockDate} and requested response by {restockResponseDeadline}. If no response, item will be canceled.",
     "stockOnlyEmail": "Because this is the only item on your order, the order will be canceled if the unavailable item cannot be fulfilled.",
