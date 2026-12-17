@@ -15,3 +15,11 @@ body { background:var(--paper); color:#17211a; }
 .field-options { display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:.35rem 1rem; }
 .field-options .form-check-label { font-size:.9rem; }
 .field-options .form-text { margin-top:0; font-size:.78rem; }
+.rich-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; padding:.3rem; background:#f1f5f2; border:1px solid #dee2e6; border-bottom:0; border-radius:.375rem .375rem 0 0; }
+.rich-toolbar .btn { min-width:2.25rem; color:var(--csu-green); border:1px solid transparent; line-height:1.2; }
+.rich-toolbar .btn:hover,.rich-toolbar .btn:focus-visible { background:#fff; border-color:#9fb2a4; }
+.rich-toolbar .btn.active { background:var(--csu-green); border-color:var(--csu-green); color:#fff; }
+.rich-divider { width:1px; align-self:stretch; margin:.15rem .2rem; background:#cfd8d1; }
+.rich-input { border-top-left-radius:0; border-top-right-radius:0; min-height:calc(var(--rich-rows,3) * 1.5em + .75rem + 2px); max-height:28rem; overflow-y:auto; white-space:pre-wrap; cursor:text; }
+.rich-input ul,.rich-input ol,.preview-box ul,.preview-box ol { margin:0; padding-left:1.5rem; white-space:normal; }
+.rich-input a,.preview-box a { color:var(--csu-green); text-decoration:underline; }

@@ -46,28 +46,9 @@
       </div>`);
   }
 
-  const copyTemplate = template => ({
-    subject: template.subject,
-    body: template.body,
-    note: template.note
-  });
-  const defaultTemplates = Object.fromEntries(
-    Object.entries(config.templates).map(([key, template]) => [key, copyTemplate(template)])
-  );
-  const templates = Object.fromEntries(
-    Object.entries(defaultTemplates).map(([key, template]) => [key, copyTemplate(template)])
-  );
-
-  let savedTemplates = {};
-  try {
-    savedTemplates = JSON.parse(localStorage.getItem(config.storageKey) || '{}');
-    Object.entries(savedTemplates).forEach(([key, value]) => {
-      const valid = templates[key] && ['subject', 'body', 'note'].every(field => typeof value[field] === 'string');
-      if (valid) templates[key] = copyTemplate(value);
-    });
-  } catch {
-    savedTemplates = {};
-  }
+  // Templates come only from templates.js (edited in the Email Template Editor).
+  // Clear wording that older versions of this page saved in the browser.
+  try { localStorage.removeItem(config.storageKey); } catch {}
 
   /* ---------- Formatted text boxes (bold, italics, bullets) ----------
    * "Hours during break" and the custom note are small editors. Their content
@@ -83,67 +64,8 @@
     return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function richToHtml(root) {
-    let out = '';
-    const endLine = () => { if (out && !out.endsWith('\n')) out += '\n'; };
-    const walk = node => {
-      node.childNodes.forEach(child => {
-        if (child.nodeType === Node.TEXT_NODE) {
-          out += escapeHtml(child.data.replace(/\u00a0/g, ' '));
-          return;
-        }
-        if (child.nodeType !== Node.ELEMENT_NODE) return;
-        const tag = child.tagName;
-        const weight = child.style && child.style.fontWeight;
-        if (tag === 'BR') { out += '\n'; return; }
-        if (tag === 'B' || tag === 'STRONG' || weight === 'bold' || Number(weight) >= 600) {
-          out += '<strong>'; walk(child); out += '</strong>'; return;
-        }
-        if (tag === 'I' || tag === 'EM' || (child.style && child.style.fontStyle === 'italic')) {
-          out += '<em>'; walk(child); out += '</em>'; return;
-        }
-        if (tag === 'UL' || tag === 'OL') {
-          endLine();
-          out += '<ul>';
-          child.childNodes.forEach(li => {
-            if (li.nodeType !== Node.ELEMENT_NODE) return;
-            const start = out.length;
-            out += '<li>';
-            walk(li);
-            out = out.slice(0, start) + out.slice(start).replace(/\n+$/, '') + '</li>';
-          });
-          out += '</ul>\n';
-          return;
-        }
-        if (tag === 'DIV' || tag === 'P' || tag === 'LI') {
-          endLine();
-          const start = out.length;
-          walk(child);
-          // A line holding only a line break is an empty line, not two.
-          out = out.slice(0, start) + out.slice(start).replace(/\n$/, '');
-          out += '\n';
-          return;
-        }
-        walk(child);
-      });
-    };
-    walk(root);
-    return out
-      .replace(/<(strong|em)><\/\1>/g, '')
-      .replace(/\n<ul>/g, '<ul>')
-      .replace(/<\/ul>\n/g, '</ul>')
-      .replace(/^\n+|\n+$/g, '');
-  }
-
-  function richHtmlToText(html) {
-    return html
-      .replace(/<ul>/g, '\n').replace(/<\/ul>/g, '\n')
-      .replace(/<li>/g, '• ').replace(/<\/li>/g, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
-      .replace(/\n{3,}/g, '\n\n')
-      .replace(/^\n+|\n+$/g, '');
-  }
+  const richToHtml = root => window.RichText.fromNode(root);
+  const richHtmlToText = html => window.RichText.toText(html);
 
   function richContent(id) {
     const html = richToHtml($(id));
@@ -207,6 +129,8 @@
   function emailHtml(body, rich) {
     let html = escapeHtml(body);
     Object.entries(rich).forEach(([id, content]) => { html = html.split(richMarker(id)).join(content.html); });
+    // A blank line next to a list is a normal paragraph break, not an extra empty line.
+    html = html.replace(/<\/(ul|ol)>\n(?!\n)/g, '</$1>\n\n').replace(/([^\n])\n<(ul|ol)>/g, '$1\n\n<$2>');
     return html.split(/\n{2,}/).map(chunk => `<div>${chunk.replace(/\n/g, '<br>')}</div>`).join('');
   }
 
@@ -220,13 +144,13 @@
   function emailClipboardHtml(html) {
     const blocks = html.match(/<div>[\s\S]*?<\/div>/g) || [];
     return blocks.map(block => {
-      const pieces = block.slice(5, -6).split(/(<ul>[\s\S]*?<\/ul>)/)
+      const pieces = block.slice(5, -6).split(/(<[uo]l>[\s\S]*?<\/[uo]l>)/)
         .map(piece => piece.replace(/^(<br>)+|(<br>)+$/g, ''))
         .filter(Boolean);
       return pieces.map((piece, i) => {
         const margin = i === pieces.length - 1 ? '0 0 1em 0' : '0';
-        if (piece.startsWith('<ul>')) {
-          return piece.replace('<ul>', `<ul style="margin:${margin}; padding-left:24px;">`).replace(/<li>/g, '<li style="margin:0;">');
+        if (piece.startsWith('<ul>') || piece.startsWith('<ol>')) {
+          return piece.replace(/^<([uo]l)>/, `<$1 style="margin:${margin}; padding-left:24px;">`).replace(/<li>/g, '<li style="margin:0;">');
         }
         return `<p style="margin:${margin};">${piece}</p>`;
       }).join('');
@@ -398,36 +322,12 @@
     }
   }
 
-  function loadTemplateEditor() {
-    const template = templates[templateSelect.value];
-    $('editorSubject').value = template.subject;
-    $('editorBody').value = template.body;
-    $('editorNote').value = template.note;
-    $('templateSaveStatus').textContent = savedTemplates[templateSelect.value] ? 'Using saved edits.' : '';
-  }
-
-  function saveTemplateEdit() {
-    const type = templateSelect.value;
-    templates[type] = {
-      subject: $('editorSubject').value,
-      body: $('editorBody').value,
-      note: $('editorNote').value
-    };
-    savedTemplates[type] = copyTemplate(templates[type]);
-    try {
-      localStorage.setItem(config.storageKey, JSON.stringify(savedTemplates));
-    } catch {
-      // Live preview still works when browser storage is unavailable.
-    }
-    $('templateSaveStatus').textContent = 'Saved.';
-  }
-
   function generate() {
     updateVisibility();
 
     const type = templateSelect.value;
     const fields = selectedFields();
-    const template = templates[type];
+    const template = config.templates[type];
     const employee = clean($('employeeName').value, '[student employee name]');
     const customer = clean($('customerName').value, '[customer full name]');
     const order = clean($('orderNumber').value, '[order number]');
@@ -437,7 +337,7 @@
     const originalPrice = formatCurrency($('originalPrice').value, '[original item price]');
     const customNote = richContent('customNote');
     const breakHours = richContent('breakHours');
-    const rich = { customNote, breakHours };
+    const rich = { templateBody: { html: '', text: '' }, customNote, breakHours };
     const custom = customNote.text;
     const hasDeadline = $('addDeadline').checked;
     const deadline = getDeadlineText();
@@ -483,10 +383,16 @@
       return;
     }
 
-    const renderedBody = renderTemplate(template.body, values);
+    // The template body may be formatted (bold, lists, links). It goes into the
+    // email as a marker, like the formatted boxes, and placeholder values are
+    // escaped before they are placed in it.
+    const bodyItem = values.item ? `, ${values.item},` : '';
+    const bodyHtml = window.RichText.fill(window.RichText.sanitize(template.body), { ...values, item: bodyItem });
+    rich.templateBody = { html: bodyHtml, text: window.RichText.toText(bodyHtml) };
+    const renderedBody = rich.templateBody.text;
     let body = fields.skipGreeting
-      ? renderedBody
-      : `${replaceTokens(config.sharedText.greeting, values)}\n\n${renderedBody}`;
+      ? richMarker('templateBody')
+      : `${replaceTokens(config.sharedText.greeting, values)}\n\n${richMarker('templateBody')}`;
 
     if (fields.substitutions) {
       body += `\n\n${getSubstitutionList()}`;
@@ -572,33 +478,9 @@
     $('orderRequirement').classList.toggle('text-danger', !validOrder);
   }
 
-  ['editorSubject', 'editorBody', 'editorNote'].forEach(id => $(id).addEventListener('input', saveTemplateEdit));
-  templateSelect.addEventListener('change', loadTemplateEditor);
-
-  $('resetTemplate').addEventListener('click', () => {
-    const type = templateSelect.value;
-    templates[type] = copyTemplate(defaultTemplates[type]);
-    delete savedTemplates[type];
-    try { localStorage.setItem(config.storageKey, JSON.stringify(savedTemplates)); } catch {}
-    loadTemplateEditor();
-    $('templateSaveStatus').textContent = 'Selected template reset.';
-    generate();
-  });
-
-  $('clearTemplateEdits').addEventListener('click', () => {
-    savedTemplates = {};
-    Object.keys(defaultTemplates).forEach(key => templates[key] = copyTemplate(defaultTemplates[key]));
-    try { localStorage.removeItem(config.storageKey); } catch {}
-    loadTemplateEditor();
-    $('templateSaveStatus').textContent = 'All saved template edits cleared.';
-    generate();
-  });
-
   $('resetFields').addEventListener('click', () => {
     form.reset();
     clearRichEditors();
-    loadTemplateEditor();
-    $('templateSaveStatus').textContent = savedTemplates[templateSelect.value] ? 'Using saved edits.' : '';
     generate();
   });
 
@@ -653,6 +535,5 @@
   })();
 
   setupRichEditors();
-  loadTemplateEditor();
   generate();
 })();
