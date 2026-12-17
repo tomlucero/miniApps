@@ -90,8 +90,8 @@ window.CUSTOMER_EMAIL_BUILDER_CONFIG = {
     },
     "preBreakReminder": {
       "label": "Pre-break reminder",
-      "subject": "Reminder: CSU Bookstore Order #{orderNumber} Is Awaiting Pickup Before {break}",
-      "body": "This is a friendly reminder that your CSU Bookstore order #{orderNumber} is still awaiting pickup.\n\nWith {break} approaching, we want to make sure you're aware of our adjusted hours and pickup arrangements.\n\n{breakHours}\n\nWe encourage you to pick up your order before {break} if possible.\n\nThank you for shopping with the CSU Bookstore!",
+      "subject": "CSU Bookstore {break} Pick Up Reminder - Order {orderNumber}",
+      "body": "This is a friendly reminder that your CSU Bookstore order #{orderNumber} is still awaiting pickup.\n\nWith {break} approaching, we want to make sure you're aware of our adjusted hours and pickup arrangements.\n\n{breakHours}\n\n<strong>If you need your merchandise before the Christmas holiday, we encourage you to pick up your order by 5 pm on Tuesday, December 22.</strong>\n\nYou can view our complete holiday and winter break hours at <a href=\"https://www.bookstore.colostate.edu/hours\"><strong>bookstore.colostate.edu/hours</strong></a> or by searching \"CSU Bookstore Hours\" on Google.\n\nThank you for shopping with the CSU Bookstore!",
       "note": "Sent customer pre-break pickup reminder ({break}) with adjusted break hours",
       "fields": {
         "breakInfo": true,
