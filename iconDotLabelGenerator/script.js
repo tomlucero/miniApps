@@ -21,7 +21,7 @@
     { id: "football", name: "Football", className: "fa-solid fa-football" },
     { id: "camera", name: "Take Photo", className: "fa-solid fa-camera" },
     { id: "ram-head", name: "CSU Ram Head", className: "fa-kit fa-csuramhead" },
-    { id: "candy-cane", name: "Candy Cane", className: "fa-regular fa-candy-cane" } 
+    { id: "candy-cane", name: "Candy Cane", className: "fa-solid fa-candy-cane" }
   ];
 
   const ICON_SIZES = {
